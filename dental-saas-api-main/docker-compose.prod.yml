@@ -94,6 +94,8 @@ services:
     restart: unless-stopped
     environment:
       WHATSAPP_DEFAULT_ENGINE: NOWEB
+      # WhatsApp Web rejects the version pinned in this build; fetch the current one on start.
+      WAHA_NOWEB_WA_VERSION: auto-web
       WAHA_NAMESPACE: all
       WAHA_API_KEY: ${WAHA_API_KEY:?set WAHA_API_KEY in .env}
       WAHA_DASHBOARD_ENABLED: "false"
