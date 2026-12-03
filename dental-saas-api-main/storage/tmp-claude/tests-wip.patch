@@ -1,0 +1,277 @@
+diff --git a/tests/Feature/Admin/PlatformAdminAccessTest.php b/tests/Feature/Admin/PlatformAdminAccessTest.php
+index 8389d2a..7f1a527 100644
+--- a/tests/Feature/Admin/PlatformAdminAccessTest.php
++++ b/tests/Feature/Admin/PlatformAdminAccessTest.php
+@@ -4,6 +4,7 @@
+ 
+ use App\Models\AdminAuditLog;
+ use App\Models\Tenant;
++use App\Models\User;
+ use App\Support\Tenancy\CurrentTenant;
+ use Illuminate\Support\Str;
+ use Laravel\Sanctum\Sanctum;
+@@ -118,4 +119,59 @@ public static function clinicRoles(): array
+             'receptionist' => ['receptionist'],
+         ];
+     }
++
++    public function test_admin_activates_a_user_once_and_revokes_their_sessions(): void
++    {
++        $this->actingAsPlatformAdmin();
++        $clinic = Tenant::factory()->create();
++        $doctor = $this->makeClinicUser($clinic, 'doctor');
++        User::query()->withoutGlobalScope('tenant')->whereKey($doctor->id)->update(['is_active' => false]);
++
++        $this->postJson('/admin/users/'.$doctor->id.'/activate')
++            ->assertOk()
++            ->assertJsonPath('data.is_active', true);
++        $this->postJson('/admin/users/'.$doctor->id.'/activate')
++            ->assertOk()
++            ->assertJsonPath('data.is_active', true);
++
++        $this->assertTrue(User::query()->withoutGlobalScope('tenant')->findOrFail($doctor->id)->is_active);
++        $this->assertSame(1, AdminAuditLog::query()
++            ->where('action', 'user.activated')
++            ->where('target_id', $doctor->id)
++            ->count());
++
++        $doctor->createToken('web');
++        $doctor->createToken('mobile');
++
++        $this->postJson('/admin/users/'.$doctor->id.'/revoke-sessions')
++            ->assertOk()
++            ->assertJsonPath('data.id', $doctor->id);
++
++        $this->assertSame(0, $doctor->tokens()->count());
++        $this->assertSame(1, AdminAuditLog::query()
++            ->where('action', 'user.sessions_revoked')
++            ->where('target_id', $doctor->id)
++            ->count());
++
++        $missing = (string) Str::uuid();
++        $this->postJson('/admin/users/'.$missing.'/activate')->assertNotFound();
++        $this->postJson('/admin/users/'.$missing.'/revoke-sessions')->assertNotFound();
++    }
++
++    public function test_admin_user_list_filters_by_active_state_and_clinic(): void
++    {
++        $this->actingAsPlatformAdmin();
++        $clinicA = Tenant::factory()->create();
++        $clinicB = Tenant::factory()->create();
++        $ownerA = $this->makeClinicUser($clinicA, 'owner');
++        $doctorA = $this->makeClinicUser($clinicA, 'doctor');
++        $this->makeClinicUser($clinicB, 'owner');
++        User::query()->withoutGlobalScope('tenant')->whereKey($doctorA->id)->update(['is_active' => false]);
++
++        $inactive = $this->getJson('/admin/users?is_active=0')->assertOk()->json('data.items');
++        $this->assertSame([$doctorA->id], collect($inactive)->pluck('id')->all());
++
++        $inClinicA = $this->getJson('/admin/users?clinic_id='.$clinicA->id)->assertOk()->json('data.items');
++        $this->assertEqualsCanonicalizing([$ownerA->id, $doctorA->id], collect($inClinicA)->pluck('id')->all());
++    }
+ }
+diff --git a/tests/Feature/Billing/IdempotencyTest.php b/tests/Feature/Billing/IdempotencyTest.php
+index 445f8a0..cd62fda 100644
+--- a/tests/Feature/Billing/IdempotencyTest.php
++++ b/tests/Feature/Billing/IdempotencyTest.php
+@@ -5,15 +5,18 @@
+ use App\Enums\InvoiceStatus;
+ use App\Enums\RefundReasonCode;
+ use App\Enums\UserRole;
++use App\Http\Middleware\EnsureIdempotency;
+ use App\Models\CashMovement;
+ use App\Models\Expense;
+ use App\Models\Invoice;
+ use App\Models\Payment;
+ use App\Models\Refund;
+ use App\Models\User;
++use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Str;
+ use Laravel\Sanctum\Sanctum;
++use RuntimeException;
+ use Tests\TestCase;
+ 
+ class IdempotencyTest extends TestCase
+@@ -147,4 +150,27 @@ public function test_refunds_expenses_and_cash_movements_are_recorded_once(): vo
+         $this->assertSame(1, Expense::query()->count());
+         $this->assertSame(1, CashMovement::query()->count());
+     }
++
++    public function test_a_thrown_request_releases_the_key_and_rethrows(): void
++    {
++        $user = $this->actingAsTenantUser(role: UserRole::OWNER);
++        $request = Request::create('/api/v1/expenses', 'POST', ['category' => 'rent', 'amount' => 25]);
++        $request->headers->set('Idempotency-Key', self::KEY);
++        $request->setUserResolver(fn () => $user);
++        $failure = new RuntimeException('Inner request failed.');
++
++        try {
++            app(EnsureIdempotency::class)->handle($request, function () use ($failure) {
++                // The key is claimed before the inner request runs.
++                $this->assertDatabaseCount('idempotency_keys', 1);
++
++                throw $failure;
++            });
++            $this->fail('The inner exception should propagate.');
++        } catch (RuntimeException $caught) {
++            $this->assertSame($failure, $caught);
++        }
++
++        $this->assertDatabaseCount('idempotency_keys', 0);
++    }
+ }
+diff --git a/tests/Feature/Billing/RefundTest.php b/tests/Feature/Billing/RefundTest.php
+index d2a734e..6e64537 100644
+--- a/tests/Feature/Billing/RefundTest.php
++++ b/tests/Feature/Billing/RefundTest.php
+@@ -21,11 +21,15 @@
+ use App\Models\Payment;
+ use App\Models\Refund;
+ use App\Models\TreatmentTemplate;
++use App\Models\User;
++use App\Policies\RefundPolicy;
+ use App\Services\InvoiceService;
+ use App\Support\Roles\ClinicPermissionGate;
+ use App\Support\Tenancy\CurrentTenant;
+ use App\Treasury\BusinessDay;
+ use Carbon\CarbonImmutable;
++use Illuminate\Support\Str;
++use Laravel\Sanctum\Sanctum;
+ use PHPUnit\Framework\Attributes\Group;
+ use Tests\TestCase;
+ 
+@@ -682,6 +686,30 @@ public function test_refund_does_not_change_treatment_fields(): void
+         $this->assertSame(InvoiceStatus::UNPAID, $invoice->fresh()->status);
+     }
+ 
++    public function test_refund_show_requires_the_same_clinic_and_invoice_refund(): void
++    {
++        $owner = $this->actingAsTenantUser(role: UserRole::OWNER);
++        $refund = Refund::factory()->create();
++        $url = "/api/v1/refunds/{$refund->id}";
++
++        $this->getJson($url)->assertOk()->assertJsonPath('data.id', $refund->id);
++
++        Sanctum::actingAs(User::factory()->receptionist()->create());
++        $this->getJson($url)->assertForbidden();
++
++        app(ClinicPermissionGate::class)->save($owner->tenant_id, 'receptionist', ['invoice:refund' => true]);
++        $this->getJson($url)->assertOk()->assertJsonPath('data.id', $refund->id);
++
++        $policy = app(RefundPolicy::class);
++        $stranger = User::factory()->make(['tenant_id' => (string) Str::uuid(), 'role' => UserRole::DOCTOR]);
++        $this->assertFalse($policy->view($stranger, $refund));
++        $this->assertFalse($policy->update($owner, $refund));
++        $this->assertFalse($policy->delete($owner, $refund));
++
++        $this->actingAsTenantUser(role: UserRole::OWNER);
++        $this->getJson($url)->assertNotFound();
++    }
++
+     /**
+      * @return array{0: Invoice, 1: InvoiceItem}
+      */
+diff --git a/tests/Feature/Middleware/EnsureTenantAccessTest.php b/tests/Feature/Middleware/EnsureTenantAccessTest.php
+index 4b29924..eba2ce6 100644
+--- a/tests/Feature/Middleware/EnsureTenantAccessTest.php
++++ b/tests/Feature/Middleware/EnsureTenantAccessTest.php
+@@ -7,6 +7,7 @@
+ use App\Models\User;
+ use App\Support\Tenancy\CurrentTenant;
+ use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Str;
+ use Laravel\Sanctum\Sanctum;
+ use Tests\TestCase;
+ 
+@@ -91,6 +92,42 @@ public function test_user_of_an_active_tenant_passes_through(): void
+             ->assertJsonMissing(['code' => 'tenant_suspended']);
+     }
+ 
++    public function test_deactivated_user_with_an_existing_token_is_forbidden(): void
++    {
++        $tenant = Tenant::factory()->create(['status' => TenantStatus::ACTIVE]);
++        app(CurrentTenant::class)->set($tenant->id);
++        $user = User::factory()->create(['tenant_id' => $tenant->id]);
++        $token = $user->createToken('web')->plainTextToken;
++
++        $user->forceFill(['is_active' => false])->save();
++
++        $this->withToken($token)
++            ->withHeader('Accept-Language', 'en')
++            ->getJson('/api/v1/patients')
++            ->assertStatus(403)
++            ->assertExactJson(['message' => 'This account has been deactivated.']);
++    }
++
++    public function test_user_whose_tenant_row_is_missing_gets_a_generic_inactive_response(): void
++    {
++        $missingTenantId = (string) Str::uuid();
++        app(CurrentTenant::class)->set($missingTenantId);
++        $user = User::factory()->make([
++            'id' => (string) Str::uuid(),
++            'tenant_id' => $missingTenantId,
++        ]);
++
++        Sanctum::actingAs($user, ['*']);
++
++        // Even a read is refused, and the body carries no tenant_suspended code.
++        $this->withHeader('Accept-Language', 'en')
++            ->getJson('/api/v1/patients')
++            ->assertStatus(403)
++            ->assertExactJson([
++                'message' => 'This clinic is suspended and read-only. You can view records, but not change them. Please contact support.',
++            ]);
++    }
++
+     private function suspendedUser(): User
+     {
+         $tenant = Tenant::factory()->create(['status' => TenantStatus::INACTIVE]);
+diff --git a/tests/Unit/Policies/PaymentPolicyTest.php b/tests/Unit/Policies/PaymentPolicyTest.php
+index e5b559f..434ca11 100644
+--- a/tests/Unit/Policies/PaymentPolicyTest.php
++++ b/tests/Unit/Policies/PaymentPolicyTest.php
+@@ -10,9 +10,11 @@
+ use App\Models\Tenant;
+ use App\Models\User;
+ use App\Policies\PaymentPolicy;
++use App\Support\Roles\ClinicPermissionGate;
+ use App\Support\Tenancy\CurrentTenant;
+ use Illuminate\Foundation\Testing\RefreshDatabase;
+ use Illuminate\Support\Facades\Gate;
++use Illuminate\Support\Str;
+ use Tests\TestCase;
+ 
+ class PaymentPolicyTest extends TestCase
+@@ -104,4 +106,31 @@ public function test_policy_itself_denies_update_and_delete_for_non_owners_indep
+         $this->assertFalse(Gate::forUser($doctor)->allows('update', $payment));
+         $this->assertFalse(Gate::forUser($doctor)->allows('delete', $payment));
+     }
++
++    public function test_view_is_same_tenant_and_payment_view(): void
++    {
++        $payment = new Payment;
++        $payment->setRelation('invoice', $this->invoice('tenant-a'));
++
++        $this->assertTrue($this->policy->view($this->user(UserRole::DOCTOR, 'tenant-a'), $payment));
++        $this->assertTrue($this->policy->view($this->user(UserRole::RECEPTIONIST, 'tenant-a'), $payment));
++        $this->assertFalse($this->policy->view($this->user(UserRole::ASSISTANT, 'tenant-a'), $payment));
++        $this->assertFalse($this->policy->view($this->user(UserRole::DOCTOR, 'tenant-b'), $payment));
++    }
++
++    public function test_delete_checks_the_tenant_once_payment_delete_is_granted(): void
++    {
++        $receptionist = User::factory()->create(['tenant_id' => $this->tenant->id, 'role' => UserRole::RECEPTIONIST]);
++        $ownPayment = new Payment;
++        $ownPayment->setRelation('invoice', $this->invoice($this->tenant->id));
++        $foreignPayment = new Payment;
++        $foreignPayment->setRelation('invoice', $this->invoice((string) Str::uuid()));
++
++        $this->assertFalse($this->policy->delete($receptionist, $ownPayment));
++
++        app(ClinicPermissionGate::class)->save($this->tenant->id, 'receptionist', ['payment:delete' => true]);
++
++        $this->assertTrue($this->policy->delete($receptionist, $ownPayment));
++        $this->assertFalse($this->policy->delete($receptionist, $foreignPayment));
++    }
+ }

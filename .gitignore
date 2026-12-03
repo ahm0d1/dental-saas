@@ -1,0 +1,30 @@
+# Freebuff workspace
+.freebuff/
+
+# Laravel
+dental-saas-api-main/.env
+dental-saas-api-main/.env.*
+!dental-saas-api-main/.env.example
+dental-saas-api-main/vendor/
+dental-saas-api-main/node_modules/
+dental-saas-api-main/storage/logs/
+dental-saas-api-main/storage/framework/cache/
+dental-saas-api-main/storage/framework/sessions/
+dental-saas-api-main/storage/framework/views/
+dental-saas-api-main/storage/app/public/
+dental-saas-api-main/bootstrap/cache/*.php
+dental-saas-api-main/public/storage
+
+# Next.js
+dental-saas-web-main/.env
+dental-saas-web-main/.env.*
+!dental-saas-web-main/.env.example
+dental-saas-web-main/node_modules/
+dental-saas-web-main/.next/
+dental-saas-web-main/out/
+dental-saas-web-main/.turbo/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log
