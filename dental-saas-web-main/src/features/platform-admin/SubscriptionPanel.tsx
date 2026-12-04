@@ -18,7 +18,8 @@ import {
   todayDate,
 } from "./subscriptions";
 import { PlatformSubscription, SubscriptionInput } from "./types";
-import { ConfirmDialog, EmptyBlock, ErrorBlock, Field, LoadingBlock, Panel, Select } from "./ui";
+import { adminFieldClassName, ConfirmDialog, EmptyBlock, ErrorBlock, LoadingBlock, Panel, Select } from "./ui";
+import { DateInput } from "@/components/form/DateInput";
 
 type FieldErrors = Record<string, string[]>;
 
@@ -204,21 +205,21 @@ export function SubscriptionPanel({ clinicId, activeUsers }: { clinicId: string;
         </h3>
         <form onSubmit={(event) => void save(event)} className="mt-4 grid gap-3 sm:grid-cols-2">
           <FormField label={t("platformAdmin.subscriptionPlan", "Plan")} required error={errors.plan_type}>
-            <Select value={form.plan_type} onChange={(event) => setForm({ ...form, plan_type: event.target.value })} aria-label={t("platformAdmin.subscriptionPlan", "Plan")}>
+            <Select value={form.plan_type} onChange={(plan_type) => setForm({ ...form, plan_type })} aria-label={t("platformAdmin.subscriptionPlan", "Plan")}>
               {!isKnownPlan(form.plan_type) && <option value={form.plan_type}>{form.plan_type}</option>}
               {subscriptionPlans.map((plan) => <option key={plan.key} value={plan.key}>{planLabel(plan.key)}</option>)}
             </Select>
           </FormField>
           <FormField label={t("platformAdmin.subscriptionStatus", "Status")} required error={errors.status}>
-            <Select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })} aria-label={t("platformAdmin.subscriptionStatus", "Status")}>
+            <Select value={form.status} onChange={(status) => setForm({ ...form, status })} aria-label={t("platformAdmin.subscriptionStatus", "Status")}>
               {subscriptionStatuses.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
             </Select>
           </FormField>
           <FormField label={t("platformAdmin.subscriptionStart", "Start date")} required error={errors.start_date}>
-            <Field type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} required aria-label={t("platformAdmin.subscriptionStart", "Start date")} />
+            <DateInput className={`${adminFieldClassName} w-full`} value={form.start_date} onChange={(start_date) => setForm({ ...form, start_date })} required aria-label={t("platformAdmin.subscriptionStart", "Start date")} />
           </FormField>
           <FormField label={t("platformAdmin.subscriptionEnd", "End date")} required error={errors.end_date}>
-            <Field type="date" value={form.end_date} min={form.start_date || undefined} onChange={(event) => setForm({ ...form, end_date: event.target.value })} required aria-label={t("platformAdmin.subscriptionEnd", "End date")} />
+            <DateInput className={`${adminFieldClassName} w-full`} value={form.end_date} min={form.start_date || undefined} onChange={(end_date) => setForm({ ...form, end_date })} required aria-label={t("platformAdmin.subscriptionEnd", "End date")} />
           </FormField>
           <FormField label={t("platformAdmin.subscriptionNotes", "Notes")} error={errors.notes} className="sm:col-span-2">
             <textarea

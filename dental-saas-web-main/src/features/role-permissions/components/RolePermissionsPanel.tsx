@@ -10,6 +10,7 @@ import {
   RolePermissionCatalogEntry,
   RolePermissionRole,
 } from "@/features/role-permissions/api";
+import Checkbox from "@/components/form/input/Checkbox";
 
 const HIDDEN_PERMISSION_KEYS = new Set(["payment:edit", "payment:delete"]);
 
@@ -148,12 +149,10 @@ export function RolePermissionsPanel() {
                     </td>
                     {roles.map((role) => (
                       <td key={role.name} className="px-4 py-2">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={Boolean(role.permissions[entry.key])}
                           onChange={() => toggle(role.name, entry.key)}
                           aria-label={`${translateRole(role.name, role.label)} ${translatePermission(entry.key, entry.label)}`}
-                          className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
                         />
                       </td>
                     ))}

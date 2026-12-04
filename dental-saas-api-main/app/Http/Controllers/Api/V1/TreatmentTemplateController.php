@@ -98,11 +98,31 @@ class TreatmentTemplateController extends Controller
 
     public function toggleActive(TreatmentTemplate $treatmentTemplate): JsonResponse
     {
-        $treatmentTemplate->update(['is_active' => ! $treatmentTemplate->is_active]);
+        $template = $this->treatmentTemplateService->toggleActive($treatmentTemplate);
 
         return $this->successResponse(
-            new TreatmentTemplateResource($treatmentTemplate),
+            new TreatmentTemplateResource($template),
             'Treatment template active status updated successfully.'
+        );
+    }
+
+    public function setBookingDefault(TreatmentTemplate $treatmentTemplate): JsonResponse
+    {
+        $template = $this->treatmentTemplateService->setBookingDefault($treatmentTemplate);
+
+        return $this->successResponse(
+            new TreatmentTemplateResource($template),
+            'Booking default service updated successfully.'
+        );
+    }
+
+    public function clearBookingDefault(TreatmentTemplate $treatmentTemplate): JsonResponse
+    {
+        $template = $this->treatmentTemplateService->clearBookingDefault($treatmentTemplate);
+
+        return $this->successResponse(
+            new TreatmentTemplateResource($template),
+            'Booking default service cleared successfully.'
         );
     }
 

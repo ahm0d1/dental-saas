@@ -24,6 +24,7 @@ use App\Models\TreatmentPlan;
 use App\Models\TreatmentTemplate;
 use App\Models\User;
 use App\Support\Billing\InvoiceFinancials;
+use App\Treasury\Money;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -46,8 +47,7 @@ class InvoiceService
     {
         $query = Invoice::query()
             ->with(['patient', 'creator'])
-            ->withSum('payments as paid_amount', 'amount')
-            ->withSum('payments as deducted_amount', 'deduct_amount');
+            ->withBalanceSums();
 
         if (! empty($filters['status'])) {
             $query->byStatus($filters['status']);
@@ -128,20 +128,31 @@ class InvoiceService
     public function removeVisitFeeInvoiceWhenAppointmentCancelled(Appointment $appointment, User $actor): void
     {
         DB::transaction(function () use ($appointment, $actor) {
+            // Invoice first, then the line (the order every billing write uses).
+            $invoiceId = InvoiceItem::query()
+                ->where('appointment_id', $appointment->id)
+                ->whereNull('voided_at')
+                ->value('invoice_id');
+
+            if ($invoiceId === null) {
+                return;
+            }
+
+            /** @var Invoice|null $invoice */
+            $invoice = Invoice::query()->lockForUpdate()->find($invoiceId);
+            if ($invoice === null) {
+                return;
+            }
+
             /** @var InvoiceItem|null $item */
             $item = InvoiceItem::query()
                 ->where('appointment_id', $appointment->id)
+                ->where('invoice_id', $invoice->id)
                 ->whereNull('voided_at')
                 ->lockForUpdate()
                 ->first();
 
             if ($item === null) {
-                return;
-            }
-
-            /** @var Invoice|null $invoice */
-            $invoice = Invoice::query()->lockForUpdate()->find($item->invoice_id);
-            if ($invoice === null) {
                 return;
             }
 
@@ -262,13 +273,13 @@ class InvoiceService
         DB::transaction(function () use ($treatment, $intent) {
             $treatment->loadMissing(['template', 'teeth']);
 
-            $invoiceIds = InvoiceItem::query()
+            $invoiceIds = self::lockOrder(InvoiceItem::query()
                 ->where('patient_treatment_id', $treatment->id)
                 ->whereNull('voided_at')
                 ->distinct()
-                ->pluck('invoice_id');
+                ->pluck('invoice_id'));
 
-            if ($invoiceIds->isEmpty()) {
+            if ($invoiceIds === []) {
                 return;
             }
 
@@ -331,6 +342,39 @@ class InvoiceService
     }
 
     /**
+     * A clinical change can make a treatment's line stop counting (cancelled, or every tooth
+     * skipped) or count again (the treatment revived). Unpaid and partial invoices are repriced by
+     * syncTreatmentInvoiceItems and removeUnpaidInvoicesForTreatment, and a paid invoice refuses
+     * the change until it is refunded. A refunded invoice keeps its line and was skipped by both,
+     * so its total kept the old amount. This recomputes every such invoice whose stored total no
+     * longer matches its billable lines. Paid invoices are left to the refund guard. Run it after
+     * those writers, with the treatment's invoices locked first (lockOrder).
+     */
+    public function reconcileTreatmentInvoiceTotals(PatientTreatment $treatment): void
+    {
+        $invoiceIds = self::lockOrder(InvoiceItem::query()
+            ->where('patient_treatment_id', $treatment->id)
+            ->whereNull('voided_at')
+            ->pluck('invoice_id'));
+
+        foreach ($invoiceIds as $invoiceId) {
+            /** @var Invoice|null $invoice */
+            $invoice = Invoice::query()->lockForUpdate()->find($invoiceId);
+
+            if (! $invoice instanceof Invoice
+                || in_array($invoice->status, [InvoiceStatus::CANCELLED, InvoiceStatus::PAID], true)) {
+                continue;
+            }
+
+            $billable = app(InvoiceItemStateSql::class)->totalsForInvoice((string) $invoice->id)['total'];
+
+            if (bccomp($billable, (string) $invoice->total_amount, 2) !== 0) {
+                app(RecomputeInvoiceTotal::class)->handle($invoice);
+            }
+        }
+    }
+
+    /**
      * True when this sync would rewrite an active line's price or quantity.
      * The writer keeps the existing lines: it does not insert or delete them.
      * Adding or removing a tooth changes total_price, so that line's price differs.
@@ -379,15 +423,14 @@ class InvoiceService
             }
 
             return $deleted;
-        });
+        }, 3);
     }
 
     public function removeUnpaidInvoicesForTreatment(PatientTreatment $treatment): void
     {
-        $invoiceIds = InvoiceItem::query()
+        $invoiceIds = self::lockOrder(InvoiceItem::query()
             ->where('patient_treatment_id', $treatment->id)
-            ->pluck('invoice_id')
-            ->unique();
+            ->pluck('invoice_id'));
 
         foreach ($invoiceIds as $invoiceId) {
             /** @var Invoice|null $invoice */
@@ -431,6 +474,20 @@ class InvoiceService
     public function deletePlannedTreatments(Invoice $invoice): array
     {
         return DB::transaction(function () use ($invoice) {
+            // Deleting a treatment also touches its other invoices: lock all of
+            // them, with this one, in lockOrder before any treatment row.
+            $plannedTreatmentIds = InvoiceItem::query()
+                ->where('invoice_id', $invoice->id)
+                ->whereNotNull('patient_treatment_id')
+                ->pluck('patient_treatment_id');
+            $relatedInvoiceIds = InvoiceItem::withTrashed()
+                ->whereIn('patient_treatment_id', $plannedTreatmentIds)
+                ->pluck('invoice_id')
+                ->push($invoice->id);
+            foreach (self::lockOrder($relatedInvoiceIds) as $invoiceId) {
+                Invoice::withTrashed()->whereKey($invoiceId)->lockForUpdate()->first();
+            }
+
             /** @var Invoice $locked */
             $locked = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
 
@@ -503,7 +560,22 @@ class InvoiceService
                 'invoice' => new InvoiceResource($fresh),
                 'refund_due' => bcadd((string) InvoiceFinancials::refundDue($fresh), '0', 2),
             ];
-        });
+        }, 3);
+    }
+
+    /**
+     * Invoice ids in one fixed order. Code that locks several invoices locks them
+     * in this order, so two such requests cannot wait on each other in a cycle.
+     *
+     * @param  iterable<mixed>  $ids
+     * @return list<string>
+     */
+    public static function lockOrder(iterable $ids): array
+    {
+        $ids = array_values(array_unique(array_map('strval', collect($ids)->filter()->all())));
+        sort($ids, SORT_STRING);
+
+        return $ids;
     }
 
     public function recalculateStatus(Invoice $invoice): void
@@ -600,20 +672,24 @@ class InvoiceService
         $billableInvoices = $invoices->reject(
             fn (Invoice $invoice) => in_array($invoice->status, [InvoiceStatus::REFUNDED, InvoiceStatus::CANCELLED], true)
         );
-        $totalBilled = $billableInvoices->sum('total_amount');
-        $totalPaid = (float) Payment::whereIn('invoice_id', $invoiceIds)->sum('amount');
-        $totalRefunded = (float) Refund::whereIn('invoice_id', $invoiceIds)->sum('amount');
-        $totalCollected = max(0, $totalPaid - $totalRefunded);
-        $totalRemaining = $billableInvoices->sum(fn (Invoice $invoice) => InvoiceFinancials::remainingAmount($invoice));
+        // Two-decimal strings (bcmath) until the response, like the rest of the
+        // ledger: float sums showed values such as 0.19999999999999998.
+        $totalBilled = Money::sum($billableInvoices->pluck('total_amount'));
+        $totalPaid = Money::of(Payment::whereIn('invoice_id', $invoiceIds)->sum('amount'));
+        $totalRefunded = Money::of(Refund::whereIn('invoice_id', $invoiceIds)->sum('amount'));
+        $totalCollected = bcsub($totalPaid, $totalRefunded, 2);
+        $totalRemaining = Money::sum($billableInvoices->map(
+            fn (Invoice $invoice) => number_format(InvoiceFinancials::remainingAmount($invoice), 2, '.', '')
+        ));
 
         return [
             'patient_id' => $patientId,
             'total_invoices_count' => $invoices->count(),
             'total_billed' => (float) $totalBilled,
-            'total_paid' => $totalPaid,
-            'total_collected' => (float) $totalCollected,
-            'total_refunded' => $totalRefunded,
-            'total_remaining' => (float) max(0, $totalRemaining),
+            'total_paid' => (float) $totalPaid,
+            'total_collected' => (float) (bccomp($totalCollected, '0', 2) === 1 ? $totalCollected : '0.00'),
+            'total_refunded' => (float) $totalRefunded,
+            'total_remaining' => (float) (bccomp($totalRemaining, '0', 2) === 1 ? $totalRemaining : '0.00'),
         ];
     }
 
@@ -651,24 +727,31 @@ class InvoiceService
 
     private function mergeVisitFeeLineIntoPlanInvoice(Invoice $planInvoice, string $appointmentId): void
     {
+        $visitInvoiceId = InvoiceItem::query()
+            ->where('appointment_id', $appointmentId)
+            ->whereNull('voided_at')
+            ->value('invoice_id');
+
+        if ($visitInvoiceId === null || (string) $visitInvoiceId === (string) $planInvoice->id) {
+            return;
+        }
+
+        // Invoice first, then the line (the order every billing write uses).
+        /** @var Invoice|null $visitInvoice */
+        $visitInvoice = Invoice::query()->lockForUpdate()->find($visitInvoiceId);
+        if ($visitInvoice === null) {
+            return;
+        }
+
         /** @var InvoiceItem|null $visitItem */
         $visitItem = InvoiceItem::query()
             ->where('appointment_id', $appointmentId)
+            ->where('invoice_id', $visitInvoice->id)
             ->whereNull('voided_at')
             ->lockForUpdate()
             ->first();
 
         if ($visitItem === null) {
-            return;
-        }
-
-        if ((string) $visitItem->invoice_id === (string) $planInvoice->id) {
-            return;
-        }
-
-        /** @var Invoice|null $visitInvoice */
-        $visitInvoice = Invoice::query()->lockForUpdate()->find($visitItem->invoice_id);
-        if ($visitInvoice === null) {
             return;
         }
 

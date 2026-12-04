@@ -77,17 +77,25 @@ class Patient extends Model
      */
     /**
      * Completed years from the date of birth when we have one.
-     * age_years is the number from an import that had no date of birth, and it does not change on a birthday.
+     * age_years is the age an import recorded when the file had no date of birth. Only the
+     * import writes it, at created_at, so it grows by one on each anniversary of that day.
      */
     public function resolvedAge(?string $today = null): ?int
     {
-        if ($this->date_of_birth !== null) {
-            $today ??= Carbon::now((string) config('clinic.timezone', 'Africa/Cairo'))->toDateString();
+        $timezone = (string) config('clinic.timezone', 'Africa/Cairo');
+        $today ??= Carbon::now($timezone)->toDateString();
 
+        if ($this->date_of_birth !== null) {
             return AgeCalculator::completedYears($this->date_of_birth->format('Y-m-d'), $today);
         }
 
-        return $this->age_years;
+        if ($this->age_years === null || $this->created_at === null) {
+            return $this->age_years;
+        }
+
+        $recordedOn = $this->created_at->copy()->setTimezone($timezone)->toDateString();
+
+        return $this->age_years + max(0, AgeCalculator::completedYears($recordedOn, $today));
     }
 
     public function receivesWhatsapp(): bool

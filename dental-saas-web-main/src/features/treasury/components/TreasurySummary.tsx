@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useLocale } from "@/hooks";
 import { moneySign, sumMoney } from "../money";
 import { TreasuryDayReport } from "../types";
@@ -29,7 +29,8 @@ function differenceClass(value: string | null): string {
 }
 
 export function TreasurySummary({ day, timezone, canReview = false, onReview }: TreasurySummaryProps) {
-  const { t, formatCurrency } = useLocale();
+  const { t, locale, formatCurrency } = useLocale();
+  const isArabic = locale === "ar";
   if (day.blind || !day.opening_cash || !day.cash) return null;
 
   const cashIn = sumMoney([day.cash.payments, day.cash.movements_in]);
@@ -41,7 +42,7 @@ export function TreasurySummary({ day, timezone, canReview = false, onReview }: 
   const showCountDifference = countDifference !== null && countDifference !== difference;
   const reviewedBy = day.closing?.reviewed_by ?? null;
   const reviewedTime = day.closing?.reviewed_at
-    ? clinicDateAndTimeFromIso(day.closing.reviewed_at, timezone)?.time ?? ""
+    ? clinicTimeLabel(day.closing.reviewed_at, timezone, isArabic)
     : "";
   const showReview = (canReview && day.closing?.needs_review === true) || reviewedBy !== null || Boolean(day.closing?.review_note);
   const reviewBlock = showReview ? (

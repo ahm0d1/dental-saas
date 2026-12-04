@@ -1,3 +1,5 @@
+import { formatTimeAmPm } from "@/lib/dateUtils";
+
 /** Wall-clock date and time in a named timezone, as YYYY-MM-DD and HH:mm. */
 export function clinicDateAndTimeFromIso(
   iso: string,
@@ -24,6 +26,12 @@ export function clinicDateAndTimeFromIso(
     date: `${read("year")}-${read("month")}-${read("day")}`,
     time: `${hour}:${read("minute")}`,
   };
+}
+
+/** Clinic wall-clock time for display ("02:30 PM" / "02:30 م"); "" when the instant is invalid. */
+export function clinicTimeLabel(iso: string, timeZone: string, isArabic: boolean): string {
+  const time = clinicDateAndTimeFromIso(iso, timeZone)?.time;
+  return time ? formatTimeAmPm(time, isArabic) : "";
 }
 
 /** ISO instant for a clinic wall-clock date and time. */

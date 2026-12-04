@@ -19,7 +19,6 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\ClinicWorkingHoursService;
 use App\Support\Phone\EgyptMobile;
-use App\Support\SchemaColumns;
 use App\Support\Tenancy\CurrentTenant;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
@@ -35,6 +34,7 @@ class PublicBookingService
         private readonly AvailabilityService $availability,
         private readonly ClinicWorkingHoursService $hours,
         private readonly TurnstileVerifier $turnstile,
+        private readonly ClinicDowntime $downtime,
     ) {}
 
     /**
@@ -123,8 +123,8 @@ class PublicBookingService
         $notice = now()->addMinutes((int) $setting->min_notice_minutes);
         $doctors = $this->bookableDoctors();
         $schedule = $this->hours->resolveForTenant(Tenant::query()->findOrFail($setting->tenant_id));
-        $closures = $this->closures((string) $setting->tenant_id);
-        $breaks = $this->breaks((string) $setting->tenant_id);
+        $closures = $this->downtime->closures((string) $setting->tenant_id);
+        $breaks = $this->downtime->breaks((string) $setting->tenant_id);
         $rangeStart = $from->copy()->timezone($timezone)->startOfDay()->utc();
         $rangeEnd = $to->copy()->timezone($timezone)->endOfDay()->utc();
         $busy = $this->busyBlocks($doctors->pluck('id')->all(), $rangeStart, $rangeEnd);
@@ -147,7 +147,7 @@ class PublicBookingService
                 $day = strtolower($cursor->englishDayOfWeek);
                 $hours = $schedule[$day] ?? null;
                 $date = $cursor->toDateString();
-                $closed = $hours === null || ! $hours['is_open'] || $this->dateClosed($date, $closures);
+                $closed = $hours === null || ! $hours['is_open'] || $this->downtime->dateClosed($date, $closures);
                 $works = $doctor->working_days === null || in_array($day, $doctor->working_days, true);
                 if (! $closed && $works) {
                     $open = $this->at($cursor, $hours['open']);
@@ -158,7 +158,7 @@ class PublicBookingService
                         if ($startTs < $nowTs || $startTs < $noticeTs || $start->gt($horizonEnd)) {
                             continue;
                         }
-                        if ($breaks !== [] && $this->hitsBreak($day, $start, $duration, $breaks)) {
+                        if ($breaks !== [] && $this->downtime->hitsBreak($start, $duration, $breaks)) {
                             continue;
                         }
                         if ($this->overlapsAt($doctorBusy, $startTs, $duration)) {
@@ -686,6 +686,15 @@ class PublicBookingService
             throw ValidationException::withMessages(['start_at' => [__('errors.portal_slot_taken')]]);
         }
 
+        // The calendar hides closures and breaks; a direct request must not get past them either.
+        $tenantId = (string) $setting->tenant_id;
+        if (
+            $this->downtime->dateClosed($local->toDateString(), $this->downtime->closures($tenantId))
+            || $this->downtime->hitsBreak($local, $minutes, $this->downtime->breaks($tenantId))
+        ) {
+            throw ValidationException::withMessages(['start_at' => [__('errors.portal_slot_taken')]]);
+        }
+
         $minute = (int) $local->minute;
         if ($minute % 15 !== 0 || (int) $local->second !== 0) {
             throw ValidationException::withMessages(['start_at' => [__('errors.portal_slot_taken')]]);
@@ -805,79 +814,6 @@ class PublicBookingService
         }
 
         return false;
-    }
-
-    /**
-     * @param  list<array{starts_on: string, ends_on: string}>  $closures
-     */
-    private function dateClosed(string $date, array $closures): bool
-    {
-        foreach ($closures as $closure) {
-            if ($date >= $closure['starts_on'] && $date <= $closure['ends_on']) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param  list<array{weekday: string, start: string, end: string}>  $breaks
-     */
-    private function hitsBreak(string $day, Carbon $start, int $minutes, array $breaks): bool
-    {
-        $end = $start->copy()->addMinutes($minutes);
-        foreach ($breaks as $break) {
-            if ($break['weekday'] !== $day) {
-                continue;
-            }
-            $breakStart = $this->at($start, substr((string) $break['start'], 0, 5));
-            $breakEnd = $this->at($start, substr((string) $break['end'], 0, 5));
-            if ($start->lt($breakEnd) && $end->gt($breakStart)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @return list<array{starts_on: string, ends_on: string}>
-     */
-    private function closures(string $tenantId): array
-    {
-        if (! SchemaColumns::has('clinic_closures', 'id')) {
-            return [];
-        }
-
-        return DB::table('clinic_closures')
-            ->where('tenant_id', $tenantId)
-            ->get(['starts_on', 'ends_on'])
-            ->map(fn ($row): array => [
-                'starts_on' => (string) $row->starts_on,
-                'ends_on' => (string) $row->ends_on,
-            ])
-            ->all();
-    }
-
-    /**
-     * @return list<array{weekday: string, start: string, end: string}>
-     */
-    private function breaks(string $tenantId): array
-    {
-        if (! SchemaColumns::has('clinic_breaks', 'id')) {
-            return [];
-        }
-
-        return DB::table('clinic_breaks')
-            ->where('tenant_id', $tenantId)
-            ->get(['weekday', 'start_time', 'end_time'])
-            ->map(fn ($row): array => [
-                'weekday' => (string) $row->weekday,
-                'start' => (string) $row->start_time,
-                'end' => (string) $row->end_time,
-            ])
-            ->all();
     }
 
     private function at(Carbon $day, string $time): Carbon

@@ -15,6 +15,7 @@ final class ImportLimits
         public readonly int $maxRows = 5_000,
         public readonly int $maxColumns = 50,
         public readonly int $maxCellChars = 2_000,
+        public readonly int $maxMergedRanges = 5_000,
         public readonly int $maxZipEntries = 500,
         public readonly int $maxEntryUncompressedBytes = 26_214_400,
         public readonly int $maxUncompressedBytes = 52_428_800,

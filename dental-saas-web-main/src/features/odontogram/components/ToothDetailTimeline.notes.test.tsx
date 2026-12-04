@@ -165,18 +165,19 @@ describe("Procedure notes", () => {
 
   it("confirms before deleting a note", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     mockDelete.mockResolvedValue(undefined);
     renderTimeline();
 
     await user.click(card("Filling").getByRole("button", { name: "Delete" }));
-    expect(confirmSpy).toHaveBeenCalledWith("Delete this note?");
+    let dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Delete this note?")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(mockDelete).not.toHaveBeenCalled();
 
-    confirmSpy.mockReturnValue(true);
     await user.click(card("Filling").getByRole("button", { name: "Delete" }));
-    expect(mockDelete).toHaveBeenCalledWith("filling-new");
-    confirmSpy.mockRestore();
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith("filling-new"));
   });
 
   it("hides notes without toothRecord:view and the composer without toothRecord:create", () => {

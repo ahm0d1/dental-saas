@@ -27,6 +27,7 @@ class InventoryTransactionController extends Controller
         $transactions = $inventoryItem->transactions()
             ->with('performer')
             ->latest('created_at')
+            ->orderByDesc('id') // created_at is to the second; keeps pages stable on ties
             ->paginate($perPage);
 
         return $this->paginatedResponse(

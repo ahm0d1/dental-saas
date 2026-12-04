@@ -194,7 +194,7 @@ export const PatientAppointmentsTab: React.FC<PatientAppointmentsTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setSelectedAppointment(app)}
-                        className="inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium text-brand-500 hover:bg-blue-light-50 dark:hover:bg-brand-500/10 transition-colors"
+                        className="inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium text-brand-500 hover:bg-blue-light-50 dark:text-brand-400 dark:hover:bg-brand-500/10 transition-colors"
                       >
                         {t("patientProfile.viewDetails", "View Details")}
                       </button>

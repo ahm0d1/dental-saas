@@ -57,11 +57,28 @@ class AppointmentController extends Controller
     {
         $this->authorize('viewAny', Appointment::class);
 
+        // A malformed id or date reached Postgres and came back as a 500.
+        $request->validate([
+            'patient_id' => ['nullable', 'uuid'],
+            'doctor_id' => ['nullable', 'uuid'],
+            'status' => ['nullable', Rule::enum(AppointmentStatus::class)],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'checked_in_from' => ['nullable', 'date'],
+            'checked_in_to' => ['nullable', 'date'],
+            'started_from' => ['nullable', 'date'],
+            'started_to' => ['nullable', 'date'],
+            'sort' => ['nullable', 'string', Rule::in(['scheduled_at', '-scheduled_at', 'checked_in_at', '-checked_in_at'])],
+            ...$this->paginationRules(),
+        ]);
+
         $query = Appointment::query()->with([
             'patient',
             'doctor',
             'service:id,name_ar,name_en,category',
             'treatmentSessions.treatment.template',
+            // total_price sums the teeth: load them here, not once per treatment.
+            'treatmentSessions.treatment.teeth',
         ]);
 
         if ($request->filled('patient_id')) {
@@ -101,15 +118,6 @@ class AppointmentController extends Controller
         }
 
         if ($request->filled('sort')) {
-            $request->validate([
-                'sort' => ['required', 'string', Rule::in([
-                    'scheduled_at',
-                    '-scheduled_at',
-                    'checked_in_at',
-                    '-checked_in_at',
-                ])],
-            ]);
-
             $sort = $request->input('sort');
             if ($sort === 'scheduled_at') {
                 $query->orderBy('scheduled_at');
@@ -133,6 +141,7 @@ class AppointmentController extends Controller
     public function unresolved(Request $request)
     {
         $this->authorize('viewUnresolved', Appointment::class);
+        $request->validate($this->paginationRules());
 
         $startOfToday = now()->startOfDay();
 
@@ -237,20 +246,11 @@ class AppointmentController extends Controller
         $this->authorize('update', $appointment);
 
         $validated = $request->validated();
-        $previousStart = $appointment->scheduled_at->copy();
         $data = $this->appointmentService->applyServiceDefaults($validated);
         $submittedTreatmentIds = array_key_exists('patient_treatment_ids', $data)
             ? $data['patient_treatment_ids']
             : null;
         unset($data['patient_treatment_ids']);
-
-        if (array_key_exists('patient_id', $data)
-            && (string) $data['patient_id'] !== (string) $appointment->patient_id
-            && ($appointment->treatmentSessions()->exists() || $appointment->invoices()->exists())) {
-            throw ValidationException::withMessages([
-                'patient_id' => 'Cannot change the patient of an appointment that has sessions or invoices.',
-            ]);
-        }
 
         if ($this->appointmentService->shouldValidateClinicHoursOnUpdate($validated, $appointment)) {
             $scheduledAt = array_key_exists('scheduled_at', $data)
@@ -267,56 +267,80 @@ class AppointmentController extends Controller
             || array_key_exists('duration_minutes', $data)
             || array_key_exists('doctor_id', $data);
 
-        $persist = function () use ($appointment, $data, $submittedTreatmentIds, $request): void {
-            $appointment->update($data);
+        $doctorChanging = array_key_exists('doctor_id', $data)
+            && (string) $data['doctor_id'] !== (string) $appointment->doctor_id;
+        $targetDoctorId = $doctorChanging
+            ? (string) $data['doctor_id']
+            : ($appointment->doctor_id !== null ? (string) $appointment->doctor_id : null);
 
-            if (! is_array($submittedTreatmentIds)) {
-                return;
-            }
+        /** @var User $actor */
+        $actor = $request->user();
 
-            $treatmentIds = $this->treatmentIdsForType(
-                ['appointment_type' => $data['appointment_type'] ?? $appointment->appointment_type],
-                $submittedTreatmentIds
-            );
-            $this->patientTreatmentService->attachTreatmentsToAppointment(
-                $appointment->id,
-                $treatmentIds,
-                (string) $appointment->doctor_id,
-                $appointment->scheduled_at->toDateTimeString(),
-                (string) $request->user()->id
-            );
-        };
+        // One transaction for the row, the slot re-check and the treatment links:
+        // a failed link no longer leaves half of the edit saved.
+        [$appointment, $previousStart] = DB::transaction(
+            function () use ($appointment, $data, $submittedTreatmentIds, $slotChanged, $doctorChanging, $targetDoctorId, $actor): array {
+                $locked = $slotChanged
+                    ? $this->availability->lockDoctorThenAppointment((string) $appointment->id, $targetDoctorId, $doctorChanging)
+                    : Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
 
-        if ($slotChanged && $appointment->doctor_id !== null) {
-            $scheduledAt = array_key_exists('scheduled_at', $data)
-                ? Carbon::parse($data['scheduled_at'])
-                : $appointment->scheduled_at->copy();
-            $duration = array_key_exists('duration_minutes', $data)
-                ? (int) $data['duration_minutes']
-                : (int) $appointment->duration_minutes;
-            $doctorId = (string) (array_key_exists('doctor_id', $data) ? $data['doctor_id'] : $appointment->doctor_id);
-            $patientId = (string) (array_key_exists('patient_id', $data) ? $data['patient_id'] : $appointment->patient_id);
+                $this->authorize('update', $locked);
+                $this->assertEditableInStatus($locked, $data, $submittedTreatmentIds);
+                $previousStart = $locked->scheduled_at->copy();
 
-            DB::transaction(function () use ($persist, $request, $doctorId, $patientId, $scheduledAt, $duration, $appointment): void {
-                $this->availability->assertAvailableAfterLock(
-                    tenantId: (string) $request->user()->tenant_id,
-                    doctorId: $doctorId,
-                    patientId: $patientId,
-                    scheduledAt: $scheduledAt,
-                    durationMinutes: $duration,
-                    ignoreAppointmentId: $appointment->id,
-                );
-                $persist();
-            });
-        } else {
-            $persist();
-        }
+                if (array_key_exists('patient_id', $data)
+                    && (string) $data['patient_id'] !== (string) $locked->patient_id
+                    && ($locked->treatmentSessions()->exists() || $locked->invoices()->exists())) {
+                    throw ValidationException::withMessages([
+                        'patient_id' => 'Cannot change the patient of an appointment that has sessions or invoices.',
+                    ]);
+                }
 
-        if ($slotChanged && $appointment->status === AppointmentStatus::PENDING_CONFIRMATION) {
-            $this->bookings->recomputePendingExpiry($appointment->refresh());
-        }
+                if ($slotChanged && $targetDoctorId !== null) {
+                    $this->availability->assertAvailableAfterLock(
+                        tenantId: (string) $actor->tenant_id,
+                        doctorId: $targetDoctorId,
+                        patientId: (string) ($data['patient_id'] ?? $locked->patient_id),
+                        scheduledAt: array_key_exists('scheduled_at', $data)
+                            ? Carbon::parse($data['scheduled_at'])
+                            : $locked->scheduled_at->copy(),
+                        durationMinutes: array_key_exists('duration_minutes', $data)
+                            ? (int) $data['duration_minutes']
+                            : (int) $locked->duration_minutes,
+                        ignoreAppointmentId: $locked->id,
+                    );
+                }
 
-        $appointment->refresh();
+                $locked->update($data);
+
+                // Staff moved the visit: a patient's pending request to move it is stale.
+                if ($locked->wasChanged(['scheduled_at', 'doctor_id', 'duration_minutes'])) {
+                    $this->bookings->closeOpenRescheduleRequests($locked, 'cancelled', $actor);
+                }
+
+                if (is_array($submittedTreatmentIds)) {
+                    $treatmentIds = $this->treatmentIdsForType(
+                        ['appointment_type' => $data['appointment_type'] ?? $locked->appointment_type],
+                        $submittedTreatmentIds
+                    );
+                    $this->patientTreatmentService->attachTreatmentsToAppointment(
+                        $locked->id,
+                        $treatmentIds,
+                        (string) $locked->doctor_id,
+                        $locked->scheduled_at->toDateTimeString(),
+                        (string) $actor->id
+                    );
+                }
+
+                if ($slotChanged && $locked->status === AppointmentStatus::PENDING_CONFIRMATION) {
+                    $this->bookings->recomputePendingExpiry($locked->refresh());
+                }
+
+                return [$locked->refresh(), $previousStart];
+            },
+            3,
+        );
+
         if (
             array_key_exists('scheduled_at', $data)
             && ! $appointment->scheduled_at->equalTo($previousStart)
@@ -324,7 +348,7 @@ class AppointmentController extends Controller
             app(WhatsappBookingNotifier::class)->onRescheduled((string) $appointment->id);
         }
 
-        $appointment->load(['patient', 'doctor', 'service:id,name_ar,name_en,category', 'treatmentSessions.treatment.template']);
+        $appointment->load(['patient', 'doctor', 'service:id,name_ar,name_en,category', 'treatmentSessions.treatment.template', 'treatmentSessions.treatment.teeth']);
 
         return $this->successResponse(
             new AppointmentResource($appointment),
@@ -336,10 +360,26 @@ class AppointmentController extends Controller
     {
         $this->authorize('delete', $appointment);
 
+        /** @var User $actor */
+        $actor = request()->user();
         $appointmentId = (string) $appointment->id;
-        $requeued = DB::transaction(function () use ($appointment): ?WaitlistEntry {
-            $requeued = $this->waitlistRequeue->releaseAppointment($appointment);
-            $appointment->delete();
+        $requeued = DB::transaction(function () use ($appointment, $actor): ?WaitlistEntry {
+            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            $this->authorize('delete', $locked);
+
+            // An invoice (even a deleted one), a session or a clinical record means
+            // the visit happened or was billed: deleting would orphan that history.
+            // Such an appointment is cancelled instead.
+            if ($this->appointmentHasRecords((string) $locked->id)) {
+                throw ValidationException::withMessages([
+                    'appointment' => [__('errors.appointment_has_records')],
+                ]);
+            }
+
+            $requeued = $this->waitlistRequeue->releaseAppointment($locked);
+            // The requests go with the row (cascade), but their holds would keep the slots.
+            $this->bookings->closeOpenRescheduleRequests($locked, 'cancelled', $actor);
+            $locked->delete();
 
             return $requeued;
         });
@@ -355,175 +395,52 @@ class AppointmentController extends Controller
         $data = $request->validated();
         $newStatus = AppointmentStatus::from($data['status']);
 
-        if ($appointment->status === AppointmentStatus::PENDING_CONFIRMATION) {
-            throw ValidationException::withMessages([
-                'status' => [__('errors.booking_use_requests')],
-            ]);
-        }
-
-        if ($appointment->status === $newStatus) {
-            $previousDoctorId = (string) $appointment->doctor_id;
-            $doctorChanged = false;
-            if (isset($data['doctor_id']) && $data['doctor_id'] !== $appointment->doctor_id) {
-                $this->authorize('updateStatusRole', [$appointment, $newStatus]);
-
-                if ($appointment->booked_doctor_id === null && $appointment->doctor_id !== null) {
-                    $appointment->booked_doctor_id = $appointment->doctor_id;
-                }
-                $appointment->doctor_id = $data['doctor_id'];
-                $doctorChanged = true;
-
-                DB::transaction(function () use ($appointment): void {
-                    $this->availability->assertAvailableAfterLock(
-                        tenantId: (string) $appointment->tenant_id,
-                        doctorId: (string) $appointment->doctor_id,
-                        patientId: (string) $appointment->patient_id,
-                        scheduledAt: $appointment->scheduled_at->copy(),
-                        durationMinutes: (int) $appointment->duration_minutes,
-                        ignoreAppointmentId: $appointment->id,
-                    );
-                    $appointment->save();
-
-                    $this->patientTreatmentService->syncSessionDentistsFromAppointmentDoctor(
-                        $appointment->id,
-                        (string) $appointment->doctor_id
-                    );
-                });
-            }
-
-            $appointment->load(['patient', 'doctor', 'service:id,name_ar,name_en,category', 'treatmentSessions.treatment.template']);
-
-            if ($doctorChanged && $appointment->status === AppointmentStatus::CHECKED_IN) {
-                $this->dispatchCheckedInDoctorReassignmentBroadcasts($appointment, $previousDoctorId);
-            }
-
-            return $this->successResponse(
-                new AppointmentResource($appointment),
-                'Appointment status updated successfully.'
-            );
-        }
-
-        $this->authorize('updateStatusRole', [$appointment, $newStatus]);
-
-        if (! $appointment->status->canTransitionTo($newStatus)) {
-            $from = $appointment->status->value;
-            $to = $newStatus->value;
-
-            $message = __('errors.appointment_invalid_status_transition', ['from' => $from, 'to' => $to]);
-
-            return $this->errorResponse(
-                $message,
-                422,
-                ['status' => [$message]]
-            );
-        }
-
-        $previousStatus = $appointment->status;
-        $transitionAt = now();
-
-        $appointment->status = $newStatus;
-
-        if ($newStatus === AppointmentStatus::CHECKED_IN) {
-            $appointment->checked_in_at = $transitionAt;
-        } elseif ($newStatus === AppointmentStatus::IN_PROGRESS) {
-            $appointment->started_at = $transitionAt;
-        } elseif ($newStatus === AppointmentStatus::COMPLETED) {
-            $appointment->completed_at = $transitionAt;
-        } elseif ($newStatus === AppointmentStatus::CANCELLED) {
-            $appointment->cancelled_at = $appointment->cancelled_at ?? $transitionAt;
-            $appointment->cancelled_by_type = $appointment->cancelled_by_type ?? 'staff';
-        }
-
-        $doctorChanged = false;
-        if (isset($data['doctor_id']) && $data['doctor_id'] !== $appointment->doctor_id) {
-            if ($appointment->booked_doctor_id === null && $appointment->doctor_id !== null) {
-                $appointment->booked_doctor_id = $appointment->doctor_id;
-            }
-            $appointment->doctor_id = $data['doctor_id'];
-            $doctorChanged = true;
-        }
-
         /** @var User $actor */
         $actor = $request->user();
 
-        $requeued = null;
+        $requestedDoctorId = isset($data['doctor_id']) ? (string) $data['doctor_id'] : null;
+        $doctorChanging = $requestedDoctorId !== null && $requestedDoctorId !== (string) $appointment->doctor_id;
+        $targetDoctorId = $doctorChanging
+            ? $requestedDoctorId
+            : ($appointment->doctor_id !== null ? (string) $appointment->doctor_id : null);
 
-        DB::transaction(function () use ($appointment, $doctorChanged, $newStatus, $previousStatus, $actor, &$requeued): void {
-            if ($doctorChanged && $appointment->doctor_id !== null) {
-                $checkInReassignment = $newStatus === AppointmentStatus::CHECKED_IN
-                    && in_array($previousStatus, [AppointmentStatus::SCHEDULED, AppointmentStatus::CHECKED_IN], true);
-
-                $this->availability->assertAvailableAfterLock(
-                    tenantId: (string) $appointment->tenant_id,
-                    doctorId: (string) $appointment->doctor_id,
-                    patientId: (string) $appointment->patient_id,
-                    scheduledAt: $appointment->scheduled_at->copy(),
-                    durationMinutes: (int) $appointment->duration_minutes,
-                    ignoreAppointmentId: $appointment->id,
-                    checkDoctorAppointments: ! $checkInReassignment,
+        // The route model may be stale: another request can check in, cancel or
+        // reassign the same appointment at the same moment. Every rule below is
+        // checked again on the locked row.
+        $outcome = DB::transaction(
+            function () use ($appointment, $newStatus, $requestedDoctorId, $targetDoctorId, $doctorChanging, $actor): array {
+                $locked = $this->availability->lockDoctorThenAppointment(
+                    (string) $appointment->id,
+                    $targetDoctorId,
+                    $doctorChanging,
                 );
-            }
 
-            $appointment->save();
-
-            if ($newStatus === AppointmentStatus::CANCELLED && $appointment->source === 'portal') {
-                try {
-                    DB::transaction(function () use ($appointment): void {
-                        app(WhatsappBookingNotifier::class)->enqueueStaffCancel($appointment->refresh());
-                    });
-                } catch (\Throwable $exception) {
-                    Log::warning('WhatsApp cancellation enqueue failed', ['error' => $exception->getMessage()]);
+                if ($locked->status === AppointmentStatus::PENDING_CONFIRMATION) {
+                    throw ValidationException::withMessages([
+                        'status' => [__('errors.booking_use_requests')],
+                    ]);
                 }
-            }
 
-            if ($newStatus === AppointmentStatus::CANCELLED) {
-                $requeued = $this->waitlistRequeue->releaseAppointment($appointment);
-            }
+                return $locked->status === $newStatus
+                    ? $this->reassignWithinStatus($locked, $newStatus, $requestedDoctorId)
+                    : $this->changeStatus($locked, $newStatus, $requestedDoctorId, $actor);
+            },
+            3,
+        );
 
-            if ($newStatus !== AppointmentStatus::SCHEDULED) {
-                $appointmentId = (string) $appointment->id;
-                DB::afterCommit(function () use ($appointmentId): void {
-                    app(WhatsappBookingNotifier::class)->onCancelled($appointmentId);
-                });
-            }
-
-            if ($doctorChanged) {
-                $this->patientTreatmentService->syncSessionDentistsFromAppointmentDoctor(
-                    $appointment->id,
-                    (string) $appointment->doctor_id
-                );
-            }
-
-            if ($newStatus === AppointmentStatus::CHECKED_IN && $previousStatus !== AppointmentStatus::CHECKED_IN) {
-                $this->invoiceService->createVisitFeeInvoiceAtCheckIn($appointment, $actor);
-            }
-
-            if (in_array($newStatus, [AppointmentStatus::CANCELLED, AppointmentStatus::NO_SHOW], true)) {
-                $this->invoiceService->removeVisitFeeInvoiceWhenAppointmentCancelled($appointment, $actor);
-            }
-        });
-
-        $sessionStatus = match ($appointment->status) {
-            AppointmentStatus::CANCELLED => TreatmentSessionStatus::CANCELLED,
-            AppointmentStatus::NO_SHOW => TreatmentSessionStatus::NO_SHOW,
-            AppointmentStatus::COMPLETED => TreatmentSessionStatus::COMPLETED,
-            default => null,
-        };
-
-        if ($sessionStatus) {
-            $this->patientTreatmentService->syncSessionsFromAppointment(
-                $appointment->id,
-                $sessionStatus,
-                $request->user()->id
-            );
+        if (isset($outcome['error'])) {
+            return $this->errorResponse($outcome['error'], 422, ['status' => [$outcome['error']]]);
         }
 
-        $appointment->load(['patient', 'doctor', 'service:id,name_ar,name_en,category', 'treatmentSessions.treatment.template']);
+        /** @var Appointment $appointment */
+        $appointment = $outcome['appointment'];
+        $appointment->load(['patient', 'doctor', 'service:id,name_ar,name_en,category', 'treatmentSessions.treatment.template', 'treatmentSessions.treatment.teeth']);
 
-        if (
-            $appointment->status === AppointmentStatus::CHECKED_IN
-            && $previousStatus !== AppointmentStatus::CHECKED_IN
-        ) {
+        if ($outcome['kind'] === 'reassigned' && $appointment->status === AppointmentStatus::CHECKED_IN) {
+            $this->dispatchCheckedInDoctorReassignmentBroadcasts($appointment, $outcome['previous_doctor_id']);
+        }
+
+        if ($outcome['kind'] === 'status' && $outcome['checked_in']) {
             try {
                 event(new PatientCheckedIn($appointment));
             } catch (\Throwable $e) {
@@ -532,15 +449,268 @@ class AppointmentController extends Controller
         }
 
         $payload = new AppointmentResource($appointment);
-        if ($newStatus === AppointmentStatus::CANCELLED) {
+        if ($outcome['kind'] === 'status' && $newStatus === AppointmentStatus::CANCELLED) {
             // The web app asks reception whether a requeued patient still needs an appointment.
             $payload = [
                 ...$payload->resolve($request),
-                'requeued_waitlist_entry' => $this->requeuedEntryResource($requeued),
+                'requeued_waitlist_entry' => $this->requeuedEntryResource($outcome['requeued']),
             ];
         }
 
         return $this->successResponse($payload, 'Appointment status updated successfully.');
+    }
+
+    /**
+     * Same status again: only a doctor reassignment (checked-in patient moved
+     * to another doctor) changes anything. Runs on the locked row.
+     *
+     * @return array{kind: string, appointment: Appointment, previous_doctor_id?: string}
+     */
+    private function reassignWithinStatus(Appointment $locked, AppointmentStatus $status, ?string $requestedDoctorId): array
+    {
+        if ($requestedDoctorId === null || $requestedDoctorId === (string) $locked->doctor_id) {
+            $this->authorize('view', $locked);
+
+            return ['kind' => 'unchanged', 'appointment' => $locked];
+        }
+
+        $this->authorize('updateStatusRole', [$locked, $status]);
+
+        $previousDoctorId = (string) $locked->doctor_id;
+        if ($locked->booked_doctor_id === null && $locked->doctor_id !== null) {
+            $locked->booked_doctor_id = $locked->doctor_id;
+        }
+        $locked->doctor_id = $requestedDoctorId;
+
+        // A checked-in patient may join a doctor who still has a scheduled visit
+        // at that time, the same rule as the first check-in with a doctor change.
+        $this->availability->assertAvailableAfterLock(
+            tenantId: (string) $locked->tenant_id,
+            doctorId: $requestedDoctorId,
+            patientId: (string) $locked->patient_id,
+            scheduledAt: $locked->scheduled_at->copy(),
+            durationMinutes: (int) $locked->duration_minutes,
+            ignoreAppointmentId: $locked->id,
+            checkDoctorAppointments: $status !== AppointmentStatus::CHECKED_IN,
+        );
+        $locked->save();
+
+        $this->patientTreatmentService->syncSessionDentistsFromAppointmentDoctor(
+            $locked->id,
+            $requestedDoctorId
+        );
+
+        return ['kind' => 'reassigned', 'appointment' => $locked, 'previous_doctor_id' => $previousDoctorId];
+    }
+
+    /**
+     * A real status change, with its invoice, waitlist and session side effects
+     * in the same transaction. Runs on the locked row.
+     *
+     * @return array{kind: string, appointment?: Appointment, checked_in?: bool, requeued?: ?WaitlistEntry, error?: string}
+     */
+    private function changeStatus(Appointment $locked, AppointmentStatus $newStatus, ?string $requestedDoctorId, User $actor): array
+    {
+        $this->authorize('updateStatusRole', [$locked, $newStatus]);
+
+        if (! $locked->status->canTransitionTo($newStatus)) {
+            return [
+                'kind' => 'error',
+                'error' => __('errors.appointment_invalid_status_transition', [
+                    'from' => $locked->status->value,
+                    'to' => $newStatus->value,
+                ]),
+            ];
+        }
+
+        $previousStatus = $locked->status;
+        $transitionAt = now();
+
+        $locked->status = $newStatus;
+
+        if ($newStatus === AppointmentStatus::CHECKED_IN) {
+            $locked->checked_in_at = $transitionAt;
+        } elseif ($newStatus === AppointmentStatus::IN_PROGRESS) {
+            $locked->started_at = $transitionAt;
+        } elseif ($newStatus === AppointmentStatus::COMPLETED) {
+            $locked->completed_at = $transitionAt;
+        } elseif ($newStatus === AppointmentStatus::CANCELLED) {
+            $locked->cancelled_at = $locked->cancelled_at ?? $transitionAt;
+            $locked->cancelled_by_type = $locked->cancelled_by_type ?? 'staff';
+        }
+
+        $doctorChanged = false;
+        if ($requestedDoctorId !== null && $requestedDoctorId !== (string) $locked->doctor_id) {
+            if ($locked->booked_doctor_id === null && $locked->doctor_id !== null) {
+                $locked->booked_doctor_id = $locked->doctor_id;
+            }
+            $locked->doctor_id = $requestedDoctorId;
+            $doctorChanged = true;
+        }
+
+        if ($doctorChanged) {
+            $checkInReassignment = $newStatus === AppointmentStatus::CHECKED_IN
+                && in_array($previousStatus, [AppointmentStatus::SCHEDULED, AppointmentStatus::CHECKED_IN], true);
+
+            $this->availability->assertAvailableAfterLock(
+                tenantId: (string) $locked->tenant_id,
+                doctorId: (string) $locked->doctor_id,
+                patientId: (string) $locked->patient_id,
+                scheduledAt: $locked->scheduled_at->copy(),
+                durationMinutes: (int) $locked->duration_minutes,
+                ignoreAppointmentId: $locked->id,
+                checkDoctorAppointments: ! $checkInReassignment,
+            );
+        }
+
+        $locked->save();
+
+        // Only a scheduled visit can be moved: check-in, cancel and no-show close any pending request.
+        $this->bookings->closeOpenRescheduleRequests($locked, 'cancelled', $actor);
+
+        if ($newStatus === AppointmentStatus::CANCELLED && $locked->source === 'portal') {
+            try {
+                DB::transaction(function () use ($locked): void {
+                    app(WhatsappBookingNotifier::class)->enqueueStaffCancel($locked->refresh());
+                });
+            } catch (\Throwable $exception) {
+                Log::warning('WhatsApp cancellation enqueue failed', ['error' => $exception->getMessage()]);
+            }
+        }
+
+        $requeued = null;
+        if ($newStatus === AppointmentStatus::CANCELLED) {
+            $requeued = $this->waitlistRequeue->releaseAppointment($locked);
+        }
+
+        if ($newStatus !== AppointmentStatus::SCHEDULED) {
+            $appointmentId = (string) $locked->id;
+            DB::afterCommit(function () use ($appointmentId): void {
+                app(WhatsappBookingNotifier::class)->onCancelled($appointmentId);
+            });
+        }
+
+        if ($doctorChanged) {
+            $this->patientTreatmentService->syncSessionDentistsFromAppointmentDoctor(
+                $locked->id,
+                (string) $locked->doctor_id
+            );
+        }
+
+        if ($newStatus === AppointmentStatus::CHECKED_IN && $previousStatus !== AppointmentStatus::CHECKED_IN) {
+            $this->invoiceService->createVisitFeeInvoiceAtCheckIn($locked, $actor);
+        }
+
+        if (in_array($newStatus, [AppointmentStatus::CANCELLED, AppointmentStatus::NO_SHOW], true)) {
+            $this->invoiceService->removeVisitFeeInvoiceWhenAppointmentCancelled($locked, $actor);
+        }
+
+        // Sessions follow the appointment in the same transaction, so a failure
+        // here cannot leave a completed appointment with scheduled sessions.
+        $sessionStatus = match ($newStatus) {
+            AppointmentStatus::CANCELLED => TreatmentSessionStatus::CANCELLED,
+            AppointmentStatus::NO_SHOW => TreatmentSessionStatus::NO_SHOW,
+            AppointmentStatus::COMPLETED => TreatmentSessionStatus::COMPLETED,
+            default => null,
+        };
+
+        if ($sessionStatus) {
+            $this->patientTreatmentService->syncSessionsFromAppointment(
+                $locked->id,
+                $sessionStatus,
+                (string) $actor->id
+            );
+        }
+
+        return [
+            'kind' => 'status',
+            'appointment' => $locked,
+            'checked_in' => $newStatus === AppointmentStatus::CHECKED_IN && $previousStatus !== AppointmentStatus::CHECKED_IN,
+            'requeued' => $requeued,
+        ];
+    }
+
+    /**
+     * Cancelled, no-show and expired appointments are closed: a new visit is a
+     * new booking. While the visit is in progress only the notes can change.
+     * The edit form sends every field, so a field counts only when its value changes.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, string>|null  $treatmentIds
+     */
+    private function assertEditableInStatus(Appointment $locked, array $data, ?array $treatmentIds): void
+    {
+        if (in_array($locked->status, [AppointmentStatus::CANCELLED, AppointmentStatus::NO_SHOW, AppointmentStatus::EXPIRED], true)) {
+            throw ValidationException::withMessages([
+                'status' => [__('errors.appointment_closed_for_edit')],
+            ]);
+        }
+
+        if ($locked->status !== AppointmentStatus::IN_PROGRESS) {
+            return;
+        }
+
+        $changed = array_filter(
+            array_keys($data),
+            fn (string $field): bool => $field !== 'notes' && $this->fieldChanges($locked, $field, $data[$field]),
+        );
+
+        if ($changed !== [] || ($treatmentIds !== null && $treatmentIds !== [])) {
+            throw ValidationException::withMessages([
+                'status' => [__('errors.appointment_in_progress_notes_only')],
+            ]);
+        }
+    }
+
+    private function fieldChanges(Appointment $appointment, string $field, mixed $value): bool
+    {
+        $current = $appointment->getAttribute($field);
+
+        if ($field === 'scheduled_at') {
+            return $value === null || ! Carbon::parse((string) $value)->equalTo($appointment->scheduled_at);
+        }
+
+        if ($field === 'fee') {
+            if ($value === null || $current === null) {
+                return $value !== $current;
+            }
+
+            return bccomp(bcadd((string) $value, '0', 2), bcadd((string) $current, '0', 2), 2) !== 0;
+        }
+
+        if ($current instanceof \BackedEnum) {
+            $current = $current->value;
+        }
+        if ($value instanceof \BackedEnum) {
+            $value = $value->value;
+        }
+
+        return (string) ($value ?? '') !== (string) ($current ?? '');
+    }
+
+    private function appointmentHasRecords(string $appointmentId): bool
+    {
+        // Query builder on purpose: soft-deleted invoices and items count too.
+        foreach (['invoices', 'invoice_items', 'treatment_sessions', 'tooth_records', 'xray_attachments', 'prescriptions'] as $table) {
+            if (DB::table($table)->where('appointment_id', $appointmentId)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * per_page above 100 is still capped, not rejected, as before.
+     *
+     * @return array<string, list<string>>
+     */
+    private function paginationRules(): array
+    {
+        return [
+            'per_page' => ['nullable', 'integer', 'min:1'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ];
     }
 
     private function requeuedEntryResource(?WaitlistEntry $entry): ?WaitlistEntryResource

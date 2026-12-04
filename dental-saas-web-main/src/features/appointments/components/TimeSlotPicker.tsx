@@ -7,7 +7,10 @@ import {
   BookedAppointmentInterval,
   generateSlots,
   TimeSlotOption,
+  visibleSlots,
 } from "@/features/appointments/utils/slots";
+import { SelectMenu } from "@/components/form/SelectMenu";
+import { formatTimeAmPm } from "@/lib/dateUtils";
 
 export interface TimeSlotPickerProps {
   date: string;
@@ -37,7 +40,7 @@ export function TimeSlotPicker({
   id,
   className = "",
 }: TimeSlotPickerProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
   const allSlots: TimeSlotOption[] = useMemo(
     () =>
@@ -53,12 +56,9 @@ export function TimeSlotPicker({
   );
 
   const freeSlots = useMemo(
-    () => allSlots.filter((s) => !s.disabled),
-    [allSlots]
+    () => visibleSlots(allSlots, durationMinutes, value),
+    [allSlots, durationMinutes, value]
   );
-
-  const inputClass =
-    "w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden";
 
   if (disabled) {
     return (
@@ -92,21 +92,15 @@ export function TimeSlotPicker({
   }
 
   return (
-    <select
+    <SelectMenu
       id={id}
       required
+      dir="ltr"
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={`${inputClass} ${className}`}
-    >
-      <option value="" disabled>
-        {t("appointments.selectTimeSlot", "Select a time")}
-      </option>
-      {freeSlots.map((slot) => (
-        <option key={slot.value} value={slot.value}>
-          {slot.value}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      placeholder={t("appointments.selectTimeSlot", "Select a time")}
+      className={className}
+      options={freeSlots.map((slot) => ({ value: slot.value, label: formatTimeAmPm(slot.value, locale === "ar") }))}
+    />
   );
 }

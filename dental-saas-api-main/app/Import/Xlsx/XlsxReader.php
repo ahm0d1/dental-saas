@@ -12,7 +12,9 @@ use XMLReader;
 
 /**
  * Reads one workbook from bytes that have already passed the ZIP checks.
- * Only workbook.xml, shared strings, styles, and the selected worksheet are parsed.
+ * workbook.xml, shared strings, styles, and every listed worksheet are parsed. All sheets
+ * together may hold at most maxRows x maxColumns cells, and the deadline is checked inside
+ * every loop, so one huge row or cell cannot run past it.
  * Formulas are never evaluated. Cached values are read as text or numbers.
  */
 final class XlsxReader
@@ -42,6 +44,7 @@ final class XlsxReader
             $styles = $this->readStyles($this->optionalEntry($entries, $this->partFromRels($rels, '/styles', $workbookPart)), $limits, $deadline);
             $shared = $this->readSharedStrings($this->optionalEntry($entries, $this->partFromRels($rels, '/sharedStrings', $workbookPart)), $limits, $deadline);
             $sheets = [];
+            $cellBudget = $limits->maxRows * $limits->maxColumns;
 
             foreach ($workbookMeta['sheets'] as $sheet) {
                 $deadline->check();
@@ -53,7 +56,7 @@ final class XlsxReader
 
                 $part = $this->resolvePath($workbookPart, $target);
                 $xml = $this->requireEntry($entries, $part);
-                $parsed = $this->readSheet($xml, $limits, $deadline, $workbookMeta['date1904'], $styles, $shared);
+                $parsed = $this->readSheet($xml, $limits, $deadline, $workbookMeta['date1904'], $styles, $shared, $cellBudget);
                 $sheets[] = new Worksheet($sheet['name'], $sheet['visible'], $parsed['rows'], $parsed['merges'], $parsed['blank']);
             }
 
@@ -374,10 +377,10 @@ final class XlsxReader
                 $deadline->check();
 
                 if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 'si') {
-                    $strings[] = $this->readRichText($reader, 'si', $limits);
+                    $strings[] = $this->readRichText($reader, 'si', $limits, $deadline);
 
                     if (count($strings) > $limits->maxRows * $limits->maxColumns) {
-                        throw new ImportFailure('too_complex', params: ['max' => $limits->maxZipEntries]);
+                        throw new ImportFailure('too_complex', params: ['max' => $limits->maxRows * $limits->maxColumns]);
                     }
                 }
             }
@@ -391,6 +394,7 @@ final class XlsxReader
     /**
      * @param  array<int, string>  $styles
      * @param  list<string>  $shared
+     * @param  int  $cellBudget  cells all sheets may still keep; this sheet's kept cells are taken from it
      * @return array{rows: list<array{row: int, cells: list<Cell>}>, merges: list<array{0: int, 1: int, 2: int, 3: int}>, blank: int}
      */
     private function readSheet(
@@ -400,6 +404,7 @@ final class XlsxReader
         bool $date1904,
         array $styles,
         array $shared,
+        int &$cellBudget,
     ): array {
         $reader = $this->openXml($xml);
         $rows = [];
@@ -420,6 +425,10 @@ final class XlsxReader
 
                     if ($merge !== null) {
                         $merges[] = $merge;
+
+                        if (count($merges) > $limits->maxMergedRanges) {
+                            throw new ImportFailure('too_complex', params: ['max' => $limits->maxMergedRanges]);
+                        }
                     }
 
                     continue;
@@ -430,7 +439,7 @@ final class XlsxReader
                 }
 
                 $rowNumber = (int) ($this->attr($reader, 'r') ?? '0');
-                $cells = $reader->isEmptyElement ? [] : $this->readRowCells($reader, $limits, $date1904, $styles, $shared);
+                $cells = $reader->isEmptyElement ? [] : $this->readRowCells($reader, $limits, $deadline, $date1904, $styles, $shared);
 
                 if ($rowNumber <= 0) {
                     $rowNumber = count($rows) + $blank + 1;
@@ -457,6 +466,12 @@ final class XlsxReader
                     throw new ImportFailure('too_many_rows', params: ['max' => $limits->maxRows]);
                 }
 
+                $cellBudget -= count($cells);
+
+                if ($cellBudget < 0) {
+                    throw new ImportFailure('too_complex', params: ['max' => $limits->maxRows * $limits->maxColumns]);
+                }
+
                 $rows[] = ['row' => $rowNumber, 'cells' => $cells];
             }
         } finally {
@@ -471,18 +486,28 @@ final class XlsxReader
      * @param  list<string>  $shared
      * @return list<Cell>
      */
-    private function readRowCells(XMLReader $reader, ImportLimits $limits, bool $date1904, array $styles, array $shared): array
+    private function readRowCells(XMLReader $reader, ImportLimits $limits, Deadline $deadline, bool $date1904, array $styles, array $shared): array
     {
         $cells = [];
         $depth = $reader->depth;
+        $column = 0;
 
         while ($reader->read()) {
+            $deadline->check();
+
             if ($reader->nodeType === XMLReader::END_ELEMENT && $reader->depth === $depth && $reader->localName === 'row') {
                 break;
             }
 
             if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 'c' && $reader->depth === $depth + 1) {
-                $cells[] = $this->readCell($reader, $limits, $date1904, $styles, $shared);
+                // A row holds at most maxColumns cells, whatever columns they claim.
+                if (count($cells) >= $limits->maxColumns) {
+                    throw new ImportFailure('too_many_columns', params: ['max' => $limits->maxColumns]);
+                }
+
+                $cell = $this->readCell($reader, $limits, $deadline, $date1904, $styles, $shared, $column + 1);
+                $column = $cell->column;
+                $cells[] = $cell;
             }
         }
 
@@ -493,15 +518,16 @@ final class XlsxReader
      * @param  array<int, string>  $styles
      * @param  list<string>  $shared
      */
-    private function readCell(XMLReader $reader, ImportLimits $limits, bool $date1904, array $styles, array $shared): Cell
+    private function readCell(XMLReader $reader, ImportLimits $limits, Deadline $deadline, bool $date1904, array $styles, array $shared, int $nextColumn): Cell
     {
         $ref = (string) $this->attr($reader, 'r');
         $type = $this->attr($reader, 't') ?? 'n';
         $styleIndex = $this->attr($reader, 's');
         $column = $this->columnIndex($ref);
 
+        // A cell without a reference follows the previous one, as Excel reads it.
         if ($column < 1) {
-            $column = 1;
+            $column = $nextColumn;
         }
 
         if ($column > $limits->maxColumns) {
@@ -516,6 +542,8 @@ final class XlsxReader
             $depth = $reader->depth;
 
             while ($reader->read()) {
+                $deadline->check();
+
                 if ($reader->nodeType === XMLReader::END_ELEMENT && $reader->depth === $depth && $reader->localName === 'c') {
                     break;
                 }
@@ -529,7 +557,7 @@ final class XlsxReader
                 } elseif ($reader->localName === 'v') {
                     $value = $this->readInnerText($reader, $limits);
                 } elseif ($reader->localName === 'is') {
-                    $inline = $this->readRichText($reader, 'is', $limits);
+                    $inline = $this->readRichText($reader, 'is', $limits, $deadline);
                 }
             }
         }
@@ -710,7 +738,7 @@ final class XlsxReader
         return $right === '' ? $left : $left.'.'.$right;
     }
 
-    private function readRichText(XMLReader $reader, string $endName, ImportLimits $limits): string
+    private function readRichText(XMLReader $reader, string $endName, ImportLimits $limits, Deadline $deadline): string
     {
         if ($reader->isEmptyElement) {
             return '';
@@ -720,16 +748,15 @@ final class XlsxReader
         $text = '';
 
         while ($reader->read()) {
+            $deadline->check();
+
             if ($reader->nodeType === XMLReader::END_ELEMENT && $reader->depth === $depth && $reader->localName === $endName) {
                 break;
             }
 
             if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 't') {
                 $text .= $this->readInnerText($reader, $limits);
-
-                if (strlen($text) > $limits->maxCellChars) {
-                    throw new ImportFailure('cell_too_long', params: ['max' => $limits->maxCellChars]);
-                }
+                $this->assertCellLength($text, $limits);
             }
         }
 
@@ -743,12 +770,19 @@ final class XlsxReader
         }
 
         $text = $reader->readString();
-
-        if (strlen($text) > $limits->maxCellChars) {
-            throw new ImportFailure('cell_too_long', params: ['max' => $limits->maxCellChars]);
-        }
+        $this->assertCellLength($text, $limits);
 
         return $this->decodeExcelEscapes($text);
+    }
+
+    /**
+     * The limit is in characters: 1,500 Arabic letters are 3,000 bytes and still fit.
+     */
+    private function assertCellLength(string $text, ImportLimits $limits): void
+    {
+        if (strlen($text) > $limits->maxCellChars && mb_strlen($text, 'UTF-8') > $limits->maxCellChars) {
+            throw new ImportFailure('cell_too_long', params: ['max' => $limits->maxCellChars]);
+        }
     }
 
     private function decodeExcelEscapes(string $value): string

@@ -8,7 +8,6 @@ use App\Support\MediaStorage;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ClinicExportService
@@ -28,6 +27,54 @@ class ClinicExportService
         'access_token',
         'secret',
         'authorization',
+        'token_hash',
+        'session_token_hash',
+    ];
+
+    /**
+     * Tables with a tenant_id that are deliberately left out of the download.
+     * Every other tenant_id table must be in sources(): a test fails when one is in neither.
+     *
+     * @var array<string, string> table => why it is left out
+     */
+    public const EXCLUDED_TABLES = [
+        'appointment_holds' => 'Slot holds that expire within minutes; each carries a session token hash.',
+        'booking_manage_tokens' => 'Hashes of the manage links sent to patients: credentials, not records.',
+        'idempotency_keys' => 'Replay cache of API responses.',
+        'abuse_events' => 'Security log of the public booking portal (IP addresses), kept by the platform.',
+        'admin_audit_logs' => 'Platform admin actions, owned by the platform.',
+    ];
+
+    /**
+     * Users columns in the download. A new users column stays out until it is added here
+     * or to USER_HIDDEN_COLUMNS: a test fails while it is in neither.
+     *
+     * @var list<string>
+     */
+    public const USER_COLUMNS = [
+        'id',
+        'tenant_id',
+        'name',
+        'email',
+        'phone',
+        'role',
+        'locale',
+        'is_active',
+        'email_verified_at',
+        'working_days',
+        'avatar_url',
+        'public_id',
+        'accepts_online_booking',
+        'created_at',
+        'updated_at',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const USER_HIDDEN_COLUMNS = [
+        'password_hash',
+        'remember_token',
     ];
 
     private int $pendingBytes = 0;
@@ -220,6 +267,14 @@ class ClinicExportService
     }
 
     /**
+     * @return list<string>
+     */
+    public function exportedTables(): array
+    {
+        return array_column($this->sources('00000000-0000-0000-0000-000000000000'), 'table');
+    }
+
+    /**
      * @return list<array{table: string, query: Builder, key: 'uuid'|'int'|'pivot'}>
      */
     private function sources(string $clinicId): array
@@ -235,8 +290,15 @@ class ClinicExportService
             ['table' => 'clinic_members', 'query' => $members, 'key' => 'uuid'],
             ['table' => 'clinic_member_role', 'query' => $this->memberRoleQuery($clinicId), 'key' => 'pivot'],
             ['table' => 'clinic_role_permissions', 'query' => $tenant('clinic_role_permissions'), 'key' => 'int'],
+            ['table' => 'clinic_booking_settings', 'query' => $tenant('clinic_booking_settings'), 'key' => 'uuid'],
+            ['table' => 'clinic_booking_slug_history', 'query' => $tenant('clinic_booking_slug_history'), 'key' => 'uuid'],
+            ['table' => 'clinic_visit_types', 'query' => $tenant('clinic_visit_types'), 'key' => 'uuid'],
+            ['table' => 'clinic_breaks', 'query' => $tenant('clinic_breaks'), 'key' => 'uuid'],
+            ['table' => 'clinic_closures', 'query' => $tenant('clinic_closures'), 'key' => 'uuid'],
             ['table' => 'patients', 'query' => $tenant('patients'), 'key' => 'uuid'],
             ['table' => 'appointments', 'query' => $tenant('appointments'), 'key' => 'uuid'],
+            ['table' => 'reschedule_requests', 'query' => $tenant('reschedule_requests'), 'key' => 'uuid'],
+            ['table' => 'booking_consents', 'query' => $tenant('booking_consents'), 'key' => 'uuid'],
             ['table' => 'tooth_records', 'query' => $tenant('tooth_records'), 'key' => 'uuid'],
             ['table' => 'treatment_templates', 'query' => $tenant('treatment_templates'), 'key' => 'uuid'],
             ['table' => 'treatment_plans', 'query' => $tenant('treatment_plans'), 'key' => 'uuid'],
@@ -264,12 +326,16 @@ class ClinicExportService
             ['table' => 'cash_closing_revisions', 'query' => $tenant('cash_closing_revisions'), 'key' => 'uuid'],
             ['table' => 'cash_handovers', 'query' => $tenant('cash_handovers'), 'key' => 'uuid'],
             ['table' => 'audit_logs', 'query' => $tenant('audit_logs'), 'key' => 'uuid'],
+            ['table' => 'audit_events', 'query' => $tenant('audit_events'), 'key' => 'uuid'],
+            ['table' => 'staff_notifications', 'query' => $tenant('staff_notifications'), 'key' => 'uuid'],
+            ['table' => 'whatsapp_accounts', 'query' => $tenant('whatsapp_accounts'), 'key' => 'uuid'],
+            ['table' => 'whatsapp_messages', 'query' => $tenant('whatsapp_messages'), 'key' => 'uuid'],
         ];
     }
 
     /**
      * Home-clinic users plus anyone who holds a membership here.
-     * Passwords and remember tokens are never selected.
+     * Only USER_COLUMNS are selected, so a new column is never exported by accident.
      *
      * @param  list<string>|null  $columns
      */
@@ -284,12 +350,7 @@ class ClinicExportService
                 });
         });
 
-        $columns ??= array_values(array_diff(
-            Schema::getColumnListing('users'),
-            self::SECRET_KEYS,
-        ));
-
-        return $query->select($columns);
+        return $query->select($columns ?? self::USER_COLUMNS);
     }
 
     private function memberRoleQuery(string $clinicId): Builder

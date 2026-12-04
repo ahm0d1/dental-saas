@@ -15,6 +15,7 @@ import { showWaitlistRequeuePrompt } from "@/features/waitlist/store/requeueProm
 import { showWaitlistMatchesForSlot } from "@/features/waitlist/store/freedSlotPrompt";
 import { freedSlotFromAppointment } from "@/features/waitlist/utils/freedSlot";
 import { useClinicHours } from "@/features/clinic/hours/useClinicHours";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 interface AppointmentStatusModalProps {
     isOpen: boolean;
@@ -106,17 +107,12 @@ export const AppointmentStatusModal: React.FC<AppointmentStatusModalProps> = ({
 
             <form onSubmit={handleSubmit} className="space-y-4">
                 <FormField label={t("common.status", "Status")} required>
-                    <select
+                    <SelectMenu
+                        aria-label={t("common.status", "Status")}
                         value={status}
-                        onChange={(e) => setStatus(e.target.value as AppointmentStatus)}
-                        className="w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden"
-                    >
-                        {statusOptions.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(next) => setStatus(next as AppointmentStatus)}
+                        options={statusOptions.map((opt) => ({ value: opt.value, label: opt.label }))}
+                    />
                 </FormField>
 
                 <FormField

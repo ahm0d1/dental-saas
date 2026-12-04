@@ -6,11 +6,12 @@ import { DataTable, Column } from "@/components/common/DataTable";
 import { ErrorState } from "@/components/common/ErrorState";
 import { TableSkeleton } from "@/components/common/LoadingSkeleton";
 import Badge from "@/components/ui/badge/Badge";
-import { useLocale, useTableFilters, useToast } from "@/hooks";
+import { useAuth, useLocale, useTableFilters, useToast } from "@/hooks";
 import { pickLocalizedTreatmentName } from "@/features/treatments/utils/localizedTreatmentName";
 import { ApiError } from "@/lib/api";
 import { PaginationMeta, TreatmentCategory, TreatmentScope, TreatmentTemplate } from "@/types";
 import { treatmentTemplatesApi } from "@/features/treatments/api/treatmentsApi";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 const categories: TreatmentCategory[] = ["medical", "preventive", "cosmetic", "orthodontic", "surgical", "other", "visit"];
 const scopes: TreatmentScope[] = ["tooth", "full_mouth"];
@@ -18,6 +19,9 @@ const scopes: TreatmentScope[] = ["tooth", "full_mouth"];
 function TreatmentsPageContent() {
   const { t, formatCurrency, locale } = useLocale();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const isOwner = user?.role === "owner";
+  const [defaultBusyId, setDefaultBusyId] = useState<string | null>(null);
   const { filters, setFilter } = useTableFilters({
     search: "",
     category: "",
@@ -64,6 +68,27 @@ function TreatmentsPageContent() {
   }, [filters.search, searchInput, setFilter]);
   useEffect(() => void fetchTemplates(), [fetchTemplates]);
 
+  const toggleBookingDefault = async (item: TreatmentTemplate) => {
+    if (defaultBusyId) return;
+    setDefaultBusyId(item.id);
+    try {
+      if (item.is_booking_default) {
+        await treatmentTemplatesApi.clearBookingDefault(item.id);
+        toast.success(t("services.bookingDefaultCleared", "Default booking service removed"));
+      } else {
+        await treatmentTemplatesApi.setBookingDefault(item.id);
+        toast.success(t("services.bookingDefaultSet", "This service is now selected by default for new bookings"));
+      }
+      await fetchTemplates();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : t("services.bookingDefaultFailed", "Could not update the default booking service")
+      );
+    } finally {
+      setDefaultBusyId(null);
+    }
+  };
+
   const columns: Column<TreatmentTemplate>[] = [
     {
       header: t("treatments.name", "Treatment"),
@@ -75,6 +100,11 @@ function TreatmentsPageContent() {
           {item.category !== "visit" && item.scope === "full_mouth" && (
             <Badge size="sm" color="info">
               {t("treatments.wholeMouth", "Whole mouth")}
+            </Badge>
+          )}
+          {item.is_booking_default && (
+            <Badge size="sm" color="primary">
+              {t("services.bookingDefault", "Default for booking")}
             </Badge>
           )}
         </div>
@@ -126,9 +156,23 @@ function TreatmentsPageContent() {
     {
       header: t("common.actions", "Actions"),
       cell: (item) => (
-        <Link href={`/treatments/${item.id}/edit`} className="text-brand-600 hover:underline">
-          {t("common.edit", "Edit")}
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`/treatments/${item.id}/edit`} className="text-brand-600 hover:underline dark:text-brand-400">
+            {t("common.edit", "Edit")}
+          </Link>
+          {isOwner && item.category === "visit" && (item.is_active || item.is_booking_default) && (
+            <button
+              type="button"
+              onClick={() => void toggleBookingDefault(item)}
+              disabled={defaultBusyId !== null}
+              className="text-gray-600 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300"
+            >
+              {item.is_booking_default
+                ? t("services.clearBookingDefault", "Remove default")
+                : t("services.setBookingDefault", "Make default for booking")}
+            </button>
+          )}
+        </div>
       ),
     },
   ];
@@ -157,39 +201,40 @@ function TreatmentsPageContent() {
           placeholder={t("treatments.searchPlaceholder", "Search treatments...")}
           className="h-10 rounded-sm border border-gray-200 bg-gray-50 px-3 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
         />
-        <select
+        <SelectMenu
+          aria-label={t("treatments.category", "Category")}
           value={filters.category}
-          onChange={(event) => setFilter("category", event.target.value)}
-          className="h-10 rounded-sm border border-gray-200 bg-gray-50 px-3 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-        >
-          <option value="">{t("treatments.allCategories", "All categories")}</option>
-          {categories.map((category) => (
-            <option key={category} value={category}>
-              {t(`treatments.categories.${category}`, category)}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={(next) => setFilter("category", next)}
+          options={[
+            { value: "", label: t("treatments.allCategories", "All categories") },
+            ...categories.map((category) => ({
+              value: category,
+              label: t(`treatments.categories.${category}`, category),
+            })),
+          ]}
+        />
+        <SelectMenu
+          aria-label={t("services.appliesTo", "Applies to")}
           value={filters.scope}
-          onChange={(event) => setFilter("scope", event.target.value)}
-          className="h-10 rounded-sm border border-gray-200 bg-gray-50 px-3 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-        >
-          <option value="">{t("treatments.allScopes", "All scopes")}</option>
-          {scopes.map((scope) => (
-            <option key={scope} value={scope}>
-              {t(`treatments.scopes.${scope}`, scope.replaceAll("_", " "))}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={(next) => setFilter("scope", next)}
+          options={[
+            { value: "", label: t("treatments.allScopes", "All scopes") },
+            ...scopes.map((scope) => ({
+              value: scope,
+              label: t(`treatments.scopes.${scope}`, scope.replaceAll("_", " ")),
+            })),
+          ]}
+        />
+        <SelectMenu
+          aria-label={t("common.status", "Status")}
           value={filters.is_active}
-          onChange={(event) => setFilter("is_active", event.target.value)}
-          className="h-10 rounded-sm border border-gray-200 bg-gray-50 px-3 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-        >
-          <option value="">{t("common.all", "All")}</option>
-          <option value="true">{t("common.active", "Active")}</option>
-          <option value="false">{t("common.inactive", "Inactive")}</option>
-        </select>
+          onChange={(next) => setFilter("is_active", next)}
+          options={[
+            { value: "", label: t("common.all", "All") },
+            { value: "true", label: t("common.active", "Active") },
+            { value: "false", label: t("common.inactive", "Inactive") },
+          ]}
+        />
       </div>
 
       {errorState ? (

@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
 use App\Models\Refund;
+use App\Models\User;
 use App\Support\Billing\InvoiceFinancials;
 use App\Treasury\Money;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -50,22 +51,25 @@ class RefundService
      */
     public function summary(array $filters = []): array
     {
-        $query = Refund::query()->with('refundedBy');
+        // Aggregates in SQL: the page above already loads the rows it shows.
+        $query = Refund::query();
         $this->applyFilters($query, $filters);
 
-        $refunds = $query->get();
+        $totals = $query->toBase()
+            ->selectRaw('count(*) as total_count, coalesce(sum(amount), 0) as total_amount')
+            ->first();
 
+        // Everyone who refunded under the other filters, for the "refunded by" picker.
         $performerFilters = $filters;
         unset($performerFilters['refunded_by']);
-        $performerQuery = Refund::query()->with('refundedBy');
+        $performerQuery = Refund::query()->whereNotNull('refunded_by');
         $this->applyFilters($performerQuery, $performerFilters);
 
-        $performers = $performerQuery
-            ->get()
-            ->pluck('refundedBy')
-            ->filter()
-            ->unique('id')
-            ->map(fn ($user) => [
+        $performers = User::query()
+            ->whereIn('id', $performerQuery->select('refunded_by'))
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (User $user) => [
                 'id' => $user->id,
                 'name' => $user->name,
             ])
@@ -73,8 +77,8 @@ class RefundService
             ->all();
 
         return [
-            'total_amount' => (float) Money::sum($refunds->pluck('amount')),
-            'total_count' => $refunds->count(),
+            'total_amount' => (float) Money::of((string) ($totals->total_amount ?? '0')),
+            'total_count' => (int) ($totals->total_count ?? 0),
             'performers' => $performers,
         ];
     }
@@ -197,7 +201,7 @@ class RefundService
             $this->invoiceService->recalculateStatus($lockedInvoice->fresh(['payments', 'refunds']));
 
             return $refund->load(self::REFUND_RELATIONS);
-        });
+        }, 3);
     }
 
     /**

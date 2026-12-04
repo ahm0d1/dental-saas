@@ -13,6 +13,8 @@ import { ExpenseFormModal } from "@/features/expenses/components/ExpenseFormModa
 import { DateFilter } from "@/components/common/DateFilter";
 import { EXPENSE_CATEGORY_OPTIONS } from "@/features/expenses/expenseCategories";
 import { PlusIcon, TrashBinIcon } from "@/icons";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 function expenseMethodLabel(
   method: string | null | undefined,
@@ -26,6 +28,7 @@ function expenseMethodLabel(
 
 function ExpensesPageContent() {
   const { t, formatCurrency, formatDate } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { getLabel } = useEnumLabels();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -99,9 +102,11 @@ function ExpensesPageContent() {
   }, [fetchExpenses]);
 
   const handleDeleteExpense = async (id: string) => {
-    if (!window.confirm(t("expenses.confirmDelete", "Are you sure you want to delete this expense?"))) {
-      return;
-    }
+    const ok = await confirm({
+      title: t("expenses.confirmDelete", "Are you sure you want to delete this expense?"),
+      confirmLabel: t("common.delete", "Delete"),
+    });
+    if (!ok) return;
     try {
       await expenseApi.deleteExpense(id);
       toast.success(t("expenses.deletedSuccess", "Expense deleted."));
@@ -208,6 +213,7 @@ function ExpensesPageContent() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {/* Header & Record Expense Button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -260,21 +266,22 @@ function ExpensesPageContent() {
       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 p-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xs">
         {/* Category Filter */}
         <div>
-          <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">
+          <label htmlFor="expense-category-filter" className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1">
             {t("expenses.category", "Category")}
           </label>
-          <select
+          <SelectMenu
+            id="expense-category-filter"
             value={filters.category}
-            onChange={(e) => setFilter("category", e.target.value)}
-            className="w-full h-9 px-3 text-xs rounded-lg border border-gray-200 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-hidden"
-          >
-            <option value="">{t("expenses.allCategories", "All Categories")}</option>
-            {EXPENSE_CATEGORY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.icon} {t(`expenses.categories.${option.value}`, option.value)}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setFilter("category", next)}
+            className="h-9 text-xs"
+            options={[
+              { value: "", label: t("expenses.allCategories", "All Categories") },
+              ...EXPENSE_CATEGORY_OPTIONS.map((option) => ({
+                value: option.value,
+                label: `${option.icon} ${t(`expenses.categories.${option.value}`, option.value)}`,
+              })),
+            ]}
+          />
         </div>
 
         {canFilterDates && (

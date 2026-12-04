@@ -43,6 +43,7 @@ vi.mock("@/features/platform-admin/api", () => ({
     exportClinic: vi.fn(),
     deleteClinic: vi.fn(),
     updateClinic: vi.fn(),
+    users: vi.fn(),
   },
   PlatformApiError: class PlatformApiError extends Error {
     status: number;
@@ -371,5 +372,20 @@ describe("clinic tabs", () => {
     await renderPage("Subscription");
 
     expect(screen.getByText("Subscription panel clinic-1 1")).toBeInTheDocument();
+  });
+});
+
+describe("add role to an existing user", () => {
+  it("only searches this clinic's users", async () => {
+    vi.mocked(platformApi.clinic).mockResolvedValue(clinic(null));
+    vi.mocked(platformApi.users).mockResolvedValue({
+      items: [],
+      meta: { current_page: 1, last_page: 1, per_page: 8, total: 0 },
+    });
+
+    await renderPage("Members");
+    fireEvent.change(await screen.findByLabelText("Search an existing user"), { target: { value: "Nour" } });
+
+    await waitFor(() => expect(platformApi.users).toHaveBeenCalledWith({ search: "Nour", clinic_id: "clinic-1", per_page: 8 }));
   });
 });

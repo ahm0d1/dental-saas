@@ -13,6 +13,7 @@ import {
   getInventoryFormValidationErrors,
   InventoryFormValidationKey,
 } from "../utils/inventoryFormValidation";
+import { DateInput } from "@/components/form/DateInput";
 
 interface InventoryFormModalProps {
   isOpen: boolean;
@@ -208,10 +209,10 @@ export const InventoryFormModal: React.FC<InventoryFormModalProps> = ({
         </FormField>
 
         <FormField label={t("inventory.expiryDate", "Expiry Date (Optional)")} error={fieldErrors.expiry_date}>
-          <input
-            type="date"
+          <DateInput
             value={expiryDate}
-            onChange={(e) => setExpiryDate(e.target.value)}
+            onChange={setExpiryDate}
+            aria-label={t("inventory.expiryDate", "Expiry Date (Optional)")}
             className="w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden"
           />
         </FormField>

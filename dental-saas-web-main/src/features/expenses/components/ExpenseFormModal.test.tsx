@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError } from "@/lib/api";
+import { pickComboboxOption } from "@/test/pickComboboxOption";
 import { ExpenseFormModal } from "./ExpenseFormModal";
 
 const createExpense = vi.fn();
@@ -14,7 +15,9 @@ vi.mock("@/components/ui/modal", () => ({
 
 vi.mock("@/components/common/ToothSpinner", () => ({ default: () => null }));
 
-vi.mock("@/features/treasury/hooks/useCashOutCheck", () => ({ useCashOutCheck: () => () => true }));
+vi.mock("@/features/treasury/hooks/useCashOutCheck", () => ({
+  useCashOutCheck: () => ({ check: async () => true, dialog: null }),
+}));
 
 vi.mock("@/hooks", () => ({
   useLocale: () => ({
@@ -58,14 +61,16 @@ describe("ExpenseFormModal", () => {
     render(<ExpenseFormModal isOpen onClose={() => undefined} onSuccess={() => undefined} />);
 
     const method = screen.getByRole("combobox", { name: "Payment Method" });
-    expect(method).toHaveValue("cash");
-    expect(Array.from(method.querySelectorAll("option"), (option) => option.value)).toEqual([
+    expect(method).toHaveTextContent("cash");
+    await user.click(method);
+    expect(screen.getAllByRole("option").map((option) => option.getAttribute("data-value"))).toEqual([
       "cash",
       "card",
       "instapay",
       "wallet",
       "transfer",
     ]);
+    await user.keyboard("{Escape}");
 
     await user.type(screen.getByPlaceholderText("0"), "25");
     await user.click(screen.getByRole("button", { name: "Save Expense" }));
@@ -106,15 +111,14 @@ describe("ExpenseFormModal", () => {
     const user = userEvent.setup();
     render(<Host />);
 
-    const method = screen.getByRole("combobox", { name: "Payment Method" });
-    expect(method).toHaveValue("cash");
-    await user.selectOptions(method, "card");
-    expect(method).toHaveValue("card");
+    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveTextContent("cash");
+    await pickComboboxOption(user, "Payment Method", "card");
+    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveTextContent("card");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("combobox", { name: "Payment Method" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Open again" }));
-    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveValue("cash");
+    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveTextContent("cash");
   });
 });

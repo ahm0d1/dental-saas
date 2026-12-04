@@ -98,7 +98,7 @@ class InvoiceItemController extends Controller
             $this->recomputeInvoiceTotal->handle($lockedInvoice);
 
             return $item;
-        });
+        }, 3);
 
         return $this->successResponse(
             new InvoiceItemResource($item->load(['patientTreatment.template'])),
@@ -116,6 +116,7 @@ class InvoiceItemController extends Controller
         $updatedItem = DB::transaction(function () use ($request, $invoice, $item) {
             $lockedInvoice = Invoice::lockForUpdate()->find($invoice->id);
             InvoiceFinancials::assertMutable($lockedInvoice);
+            $item = $this->lockItem($lockedInvoice, $item);
 
             $state = $this->invoiceItemStateResolver->resolve($this->invoiceItemFactsReader->read($item));
 
@@ -157,7 +158,7 @@ class InvoiceItemController extends Controller
             $this->recomputeInvoiceTotal->handle($lockedInvoice);
 
             return $item;
-        });
+        }, 3);
 
         return $this->successResponse(
             new InvoiceItemResource($updatedItem->load(['patientTreatment.template'])),
@@ -181,6 +182,7 @@ class InvoiceItemController extends Controller
         DB::transaction(function () use ($invoice, $item, $actor) {
             $lockedInvoice = Invoice::lockForUpdate()->find($invoice->id);
             InvoiceFinancials::assertMutable($lockedInvoice);
+            $item = $this->lockItem($lockedInvoice, $item);
 
             if ($lockedInvoice->items()->whereNull('voided_at')->count() <= 1) {
                 throw ValidationException::withMessages([
@@ -191,7 +193,7 @@ class InvoiceItemController extends Controller
             $this->assertBillableTotalNotBelowSettledAfterRemovingItem($lockedInvoice, $item);
 
             $this->deletePlannedItem->handle($lockedInvoice, $item, $actor);
-        });
+        }, 3);
 
         return $this->successResponse(null, 'Invoice item deleted successfully.');
     }
@@ -208,11 +210,11 @@ class InvoiceItemController extends Controller
 
             return $this->voidInvoiceItem->handle(
                 $lockedInvoice,
-                $item,
+                $this->lockItem($lockedInvoice, $item),
                 $actor,
                 (string) $request->validated('reason'),
             );
-        });
+        }, 3);
 
         return $this->successResponse(
             new InvoiceItemResource($updated->load(['patientTreatment.template'])),
@@ -232,17 +234,31 @@ class InvoiceItemController extends Controller
 
             return $this->repriceDoneItem->handle(
                 $lockedInvoice,
-                $item,
+                $this->lockItem($lockedInvoice, $item),
                 $actor,
                 (string) $request->validated('price'),
                 (string) $request->validated('reason'),
             );
-        });
+        }, 3);
 
         return $this->successResponse(
             new InvoiceItemResource($updated->load(['patientTreatment.template'])),
             'Completed line repriced successfully.'
         );
+    }
+
+    /**
+     * The line as it is now, read under the invoice lock: another request may have
+     * voided, repriced, deleted or moved it since the route loaded it. Invoice
+     * first, then the line, the order every billing write uses.
+     */
+    private function lockItem(Invoice $lockedInvoice, InvoiceItem $item): InvoiceItem
+    {
+        return InvoiceItem::query()
+            ->whereKey($item->id)
+            ->where('invoice_id', $lockedInvoice->id)
+            ->lockForUpdate()
+            ->firstOrFail();
     }
 
     private function assertBillableTotalNotBelowSettled(Invoice $invoice, string $errorKey): void

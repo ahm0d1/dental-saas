@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CHART_LABEL, CHART_LABEL_ACTIVE } from "../config/toothConditionVisuals";
 import { OdontogramToothData, OdontogramToothState } from "@/types";
 import { useLocale } from "@/hooks";
@@ -8,16 +8,28 @@ import {
   EXPORTED_CHART_CENTER,
   EXPORTED_CHART_VIEWBOX,
   EXPORTED_DENTAL_TEETH,
+  EXPORTED_PRIMARY_TEETH,
   getOdontogramViewBox,
 } from "../config/exportedDentalChart";
+import { defaultDentition, PERMANENT_TEETH, PRIMARY_TEETH, type Dentition } from "../utils/dentition";
 import { measureAllToothLabels } from "../utils/toothLabelLayout";
-import { getChartToothNumber, getToothLocationName } from "../utils/toothNames";
+import { getChartToothNumber, getToothCode, getToothLocationName } from "../utils/toothNames";
 import { ExportedChartTooth, ToothHoverPayload } from "./ExportedChartTooth";
 import ToothSpinner from "@/components/common/ToothSpinner";
 import { ODONTOGRAM_STATE_VISUALS, odontogramStateSwatch } from "../utils/odontogramStateVisuals";
 
 const CHART_NUMBER_FONT_SIZE = 28;
 const CHART_NUMBER_FONT_SIZE_EMPHASIZED = 32;
+
+function treatedToothCount(
+  numbers: readonly string[],
+  teethByNumber: Record<string, OdontogramToothData>
+): number {
+  return numbers.reduce((count, number) => {
+    const treatments = teethByNumber[number]?.treatments;
+    return treatments && treatments.length > 0 ? count + 1 : count;
+  }, 0);
+}
 
 interface OdontogramChartProps {
   teethByNumber: Record<string, OdontogramToothData>;
@@ -29,6 +41,8 @@ interface OdontogramChartProps {
   recordMode?: boolean;
   isLoading?: boolean;
   chartMaxWidthPx?: number;
+  /** Undefined while the patient record is still loading. Null means the age is unknown. */
+  patientAge?: number | null;
 }
 
 export const OdontogramChart: React.FC<OdontogramChartProps> = ({
@@ -40,9 +54,27 @@ export const OdontogramChart: React.FC<OdontogramChartProps> = ({
   recordMode = false,
   isLoading = false,
   chartMaxWidthPx = 232,
+  patientAge,
 }) => {
   const { t, locale } = useLocale();
   const [hover, setHover] = useState<ToothHoverPayload | null>(null);
+  const [dentition, setDentition] = useState<Dentition>(() =>
+    patientAge === undefined ? "permanent" : defaultDentition(patientAge)
+  );
+  const manualDentition = useRef(false);
+
+  useEffect(() => {
+    if (manualDentition.current) return;
+    if (patientAge === undefined) return;
+    setDentition(defaultDentition(patientAge));
+  }, [patientAge]);
+
+  const selectDentition = (next: Dentition) => {
+    manualDentition.current = true;
+    setDentition(next);
+  };
+
+  const chartTeeth = dentition === "primary" ? EXPORTED_PRIMARY_TEETH : EXPORTED_DENTAL_TEETH;
 
   const handleHover = (payload: ToothHoverPayload | null, anchor?: SVGElement | null) => {
     setHover(payload);
@@ -61,14 +93,14 @@ export const OdontogramChart: React.FC<OdontogramChartProps> = ({
   const isSelected = (number: string) => selectedNumbers.has(number);
 
   const popup = useMemo(() => {
-    if (!selectedToothNumber) return null;
-    const state = stateFor(selectedToothNumber);
+    if (!selectedToothNumber || !chartTeeth.some((tooth) => tooth.number === selectedToothNumber)) return null;
+    const state = teethByNumber[selectedToothNumber]?.state ?? "none";
     return {
       number: selectedToothNumber,
       location: getToothLocationName(selectedToothNumber, locale),
       odontogramState: state,
     } satisfies ToothHoverPayload;
-  }, [locale, selectedToothNumber, teethByNumber]);
+  }, [chartTeeth, locale, selectedToothNumber, teethByNumber]);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const [labelCenters, setLabelCenters] = useState<Record<string, { x: number; y: number }> | null>(null);
@@ -78,15 +110,15 @@ export const OdontogramChart: React.FC<OdontogramChartProps> = ({
     const svg = svgRef.current;
     if (!svg) return;
 
-    const measured = measureAllToothLabels(svg);
+    const measured = measureAllToothLabels(svg, chartTeeth);
     const merged = Object.fromEntries(
-      EXPORTED_DENTAL_TEETH.map((definition) => [
+      chartTeeth.map((definition) => [
         definition.number,
         measured[definition.number] ?? { x: definition.labelX, y: definition.labelY },
       ])
     );
     setLabelCenters(merged);
-  }, [isLoading, teethByNumber]);
+  }, [chartTeeth, isLoading, teethByNumber]);
 
   if (isLoading) {
     return (
@@ -111,6 +143,43 @@ export const OdontogramChart: React.FC<OdontogramChartProps> = ({
               )
             : t("odontogram.subtitleDerived", "Tooth colors reflect treatment progress from the chart of services.")}
         </p>
+        <div
+          role="tablist"
+          aria-label={t("odontogram.dentitionSwitch", "Dentition")}
+          className="mx-auto mt-3 inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5 dark:border-gray-700 dark:bg-gray-800"
+        >
+          {(
+            [
+              ["permanent", t("odontogram.dentitionPermanent", "Permanent"), PERMANENT_TEETH],
+              ["primary", t("odontogram.dentitionPrimary", "Primary"), PRIMARY_TEETH],
+            ] as const
+          ).map(([id, label, numbers]) => {
+            const active = dentition === id;
+            const count = treatedToothCount(numbers, teethByNumber);
+            const text =
+              active || count === 0
+                ? label
+                : t("odontogram.dentitionTabCount", "{label} ({count})")
+                    .replace("{label}", label)
+                    .replace("{count}", String(count));
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => selectDentition(id)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-900 dark:text-white"
+                    : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+                }`}
+              >
+                {text}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="relative overflow-visible px-2 pt-3 pb-2 sm:px-4">
@@ -132,7 +201,7 @@ export const OdontogramChart: React.FC<OdontogramChartProps> = ({
               <line x1={24} y1={EXPORTED_CHART_CENTER.y} x2={EXPORTED_CHART_VIEWBOX.width - 24} y2={EXPORTED_CHART_CENTER.y} />
             </g>
 
-            {EXPORTED_DENTAL_TEETH.map((definition) => {
+            {chartTeeth.map((definition) => {
               const state = stateFor(definition.number);
               const swatch = odontogramStateSwatch(state);
               return (
@@ -151,7 +220,7 @@ export const OdontogramChart: React.FC<OdontogramChartProps> = ({
 
             {labelCenters && (
               <g className="odontogram-tooth-labels" pointerEvents="none">
-                {EXPORTED_DENTAL_TEETH.map((definition) => {
+                {chartTeeth.map((definition) => {
                   const pos = labelCenters[definition.number];
                   if (!pos) return null;
                   const selected = isSelected(definition.number);
@@ -185,7 +254,7 @@ export const OdontogramChart: React.FC<OdontogramChartProps> = ({
                 dir="ltr"
                 lang="en"
               >
-                {getToothLocationName(popup.number, "en")}
+                {getToothCode(popup.number)}
               </div>
               <div className="mt-1 text-[10px] leading-snug text-gray-500">
                 {t(`odontogram.states.${popup.odontogramState ?? "none"}`, popup.odontogramState ?? "none")}

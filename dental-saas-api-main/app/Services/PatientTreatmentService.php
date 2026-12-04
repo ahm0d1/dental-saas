@@ -30,6 +30,8 @@ use App\Models\TreatmentSession;
 use App\Models\TreatmentTemplate;
 use App\Models\User;
 use App\Support\Billing\InvoiceFinancials;
+use App\Support\ToothNumber;
+use App\Treasury\Money;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -161,6 +163,7 @@ class PatientTreatmentService
     public function update(PatientTreatment $treatment, array $data, User $user): PatientTreatment
     {
         return DB::transaction(function () use ($treatment, $data, $user) {
+            $treatment = $this->lockInvoicesThenTreatment($treatment);
             if (array_key_exists('treatment_plan_id', $data)
                 && $data['treatment_plan_id'] !== null
                 && $data['treatment_plan_id'] !== ''
@@ -225,17 +228,19 @@ class PatientTreatmentService
             }
 
             return $this->freshTreatment($treatment);
-        });
+        }, 3);
     }
 
     public function updateClinicalStatus(PatientTreatment $treatment, array $data, string $userId): PatientTreatment
     {
         return DB::transaction(function () use ($treatment, $data, $userId) {
+            $treatment = $this->lockInvoicesThenTreatment($treatment);
             $this->applyClinicalStatus($treatment, $data);
+            $this->invoiceService->reconcileTreatmentInvoiceTotals($treatment);
             unset($userId);
 
             return $this->freshTreatment($treatment);
-        });
+        }, 3);
     }
 
     /**
@@ -244,6 +249,7 @@ class PatientTreatmentService
     public function updateTeeth(PatientTreatment $treatment, array $data, User $user): PatientTreatment
     {
         return DB::transaction(function () use ($treatment, $data, $user) {
+            $treatment = $this->lockInvoicesThenTreatment($treatment);
             if ($treatment->scope !== TreatmentScope::TOOTH) {
                 throw ValidationException::withMessages([
                     'teeth' => 'Per-tooth updates apply only to tooth-scoped treatments.',
@@ -313,26 +319,54 @@ class PatientTreatmentService
                     ? TreatmentInvoiceSyncIntent::BillableReduction
                     : TreatmentInvoiceSyncIntent::PricingChange,
             );
+            // After the sync, so a paid invoice still refuses the skip before anything else changes.
+            $this->invoiceService->reconcileTreatmentInvoiceTotals($treatment);
 
             return $this->freshTreatment($treatment);
-        });
+        }, 3);
     }
 
     public function delete(PatientTreatment $treatment): void
     {
         DB::transaction(function () use ($treatment) {
+            $treatment = $this->lockInvoicesThenTreatment($treatment);
             $this->assertTreatmentCanBeDeleted($treatment);
             $this->invoiceService->removeUnpaidInvoicesForTreatment($treatment);
             $treatment->delete();
-        });
+        }, 3);
+    }
+
+    /**
+     * The treatment's invoices first (in InvoiceService::lockOrder), then the
+     * treatment row. A payment locks its invoice and then updates the financial
+     * status of that invoice's treatments, so a treatment edit that reprices or
+     * removes invoice lines must take the two locks in the same order.
+     * Relations the caller had loaded are loaded again, fresh.
+     */
+    private function lockInvoicesThenTreatment(PatientTreatment $treatment): PatientTreatment
+    {
+        $invoiceIds = InvoiceService::lockOrder(InvoiceItem::withTrashed()
+            ->where('patient_treatment_id', $treatment->id)
+            ->pluck('invoice_id'));
+
+        foreach ($invoiceIds as $invoiceId) {
+            Invoice::withTrashed()->whereKey($invoiceId)->lockForUpdate()->first();
+        }
+
+        /** @var PatientTreatment $locked */
+        $locked = PatientTreatment::query()->whereKey($treatment->id)->lockForUpdate()->firstOrFail();
+        $locked->load(array_keys($treatment->getRelations()));
+
+        return $locked;
     }
 
     public function retreat(PatientTreatment $treatment, array $data, string $userId): PatientTreatment
     {
         return DB::transaction(function () use ($treatment, $data, $userId) {
-            $treatment->loadMissing('template');
-
+            // Read the parent's price from the model the caller passed: the lock below reloads the row.
             $parentAgreedPrice = $treatment->getAttributes()['agreed_price'] ?? null;
+            $treatment = $this->lockInvoicesThenTreatment($treatment);
+            $treatment->loadMissing('template');
 
             $unitPrice = array_key_exists('agreed_price', $data) && $data['agreed_price'] !== null
                 ? $data['agreed_price']
@@ -340,13 +374,19 @@ class PatientTreatmentService
                     ? $parentAgreedPrice
                     : ($treatment->template !== null ? $treatment->template->default_price : null));
 
-            $status = $this->clinical($treatment);
+            // A cancelled treatment was never carried out: there is nothing to redo, and
+            // relabelling it as failed would rewrite its history.
+            if ($this->clinical($treatment) === PatientTreatmentStatus::CANCELLED) {
+                throw ValidationException::withMessages([
+                    'clinical_status' => 'A cancelled treatment cannot be retreated.',
+                ]);
+            }
 
-            if (! in_array($status, [PatientTreatmentStatus::FAILED, PatientTreatmentStatus::COMPLETED], true)) {
-                PatientTreatment::query()
-                    ->whereKey($treatment->id)
-                    ->update(['clinical_status' => PatientTreatmentStatus::FAILED]);
-            } elseif ($status === PatientTreatmentStatus::COMPLETED) {
+            if (! empty($data['dentist_id'])) {
+                $this->assertActiveTreatingClinician((string) $data['dentist_id'], (string) $treatment->tenant_id);
+            }
+
+            if ($this->clinical($treatment) !== PatientTreatmentStatus::FAILED) {
                 PatientTreatment::query()
                     ->whereKey($treatment->id)
                     ->update(['clinical_status' => PatientTreatmentStatus::FAILED]);
@@ -583,7 +623,6 @@ class PatientTreatmentService
         foreach ($sessions as $session) {
             $previous = $this->sessionStatus($session);
             $session->update(['status' => $status]);
-            $session->refresh();
             if ($previous !== TreatmentSessionStatus::COMPLETED && $status === TreatmentSessionStatus::COMPLETED) {
                 $this->promotePlannedTeethOnSessionComplete($session);
             }
@@ -594,10 +633,11 @@ class PatientTreatmentService
     public function attachTreatmentsToAppointment(string $appointmentId, array $treatmentIds, string $dentistId, string $sessionDate, string $userId): void
     {
         $appointment = Appointment::query()->find($appointmentId);
+        $found = PatientTreatment::query()->whereIn('id', $treatmentIds)->get()->keyBy('id');
         $treatments = [];
 
         foreach ($treatmentIds as $treatmentId) {
-            $treatment = PatientTreatment::query()->find($treatmentId);
+            $treatment = $found->get($treatmentId);
             if (! $treatment) {
                 continue;
             }
@@ -611,12 +651,16 @@ class PatientTreatmentService
             $treatments[] = $treatment;
         }
 
-        foreach ($treatments as $treatment) {
-            $exists = $treatment->sessions()
-                ->where('appointment_id', $appointmentId)
-                ->exists();
+        // One query for the sessions this appointment already has, not one per treatment.
+        $alreadyLinked = TreatmentSession::query()
+            ->where('appointment_id', $appointmentId)
+            ->whereIn('patient_treatment_id', array_map(fn (PatientTreatment $treatment) => $treatment->id, $treatments))
+            ->pluck('patient_treatment_id')
+            ->map(fn ($id) => (string) $id)
+            ->all();
 
-            if ($exists) {
+        foreach ($treatments as $treatment) {
+            if (in_array((string) $treatment->id, $alreadyLinked, true)) {
                 continue;
             }
 
@@ -626,33 +670,35 @@ class PatientTreatmentService
                 'session_date' => $sessionDate,
                 'status' => TreatmentSessionStatus::SCHEDULED->value,
             ], $userId);
+            $alreadyLinked[] = (string) $treatment->id;
         }
     }
 
     public function getInvoiceSummary(PatientTreatment $treatment): array
     {
+        // Voided lines are history: they keep their price but are no longer billed
+        // (same rule as InvoiceService::recomputeFinancialStatus).
         $items = InvoiceItem::query()
             ->where('patient_treatment_id', $treatment->id)
-            ->with(['invoice.payments'])
+            ->whereNull('voided_at')
             ->get();
 
         $invoiceIds = $items->pluck('invoice_id')->unique();
-        $invoices = Invoice::query()->whereIn('id', $invoiceIds)->with('payments')->get()->keyBy('id');
+        $invoices = Invoice::query()->whereIn('id', $invoiceIds)->with(['payments', 'refunds'])->get()->keyBy('id');
 
-        $totalBilled = (float) $items->sum(fn ($item) => (float) $item->price * (int) $item->quantity);
+        $totalBilled = (float) Money::sum($items->map(
+            fn ($item) => bcmul((string) $item->price, (string) (int) $item->quantity, 2)
+        ));
         $totalPaid = $this->allocatedPaidAmount($items, $invoices);
 
-        $openInvoiceExists = Invoice::query()
-            ->where('patient_id', $treatment->patient_id)
-            ->whereIn('status', [InvoiceStatus::UNPAID, InvoiceStatus::PARTIAL])
-            ->whereHas('items', fn ($q) => $q->where('patient_treatment_id', $treatment->id))
-            ->exists();
+        $activeLine = fn ($q) => $q->where('patient_treatment_id', $treatment->id)->whereNull('voided_at');
 
         $primaryInvoice = Invoice::query()
-            ->whereHas('items', fn ($q) => $q->where('patient_treatment_id', $treatment->id))
+            ->whereHas('items', $activeLine)
             ->whereIn('status', [InvoiceStatus::UNPAID, InvoiceStatus::PARTIAL])
             ->latest()
             ->first();
+        $openInvoiceExists = $primaryInvoice !== null;
 
         if (! $primaryInvoice) {
             $primaryInvoice = Invoice::query()
@@ -997,7 +1043,7 @@ class PatientTreatmentService
             }
 
             foreach ($toothNumbers as $number) {
-                if (! preg_match('/^[1-4][1-8]$/', $number)) {
+                if (! ToothNumber::isValid($number)) {
                     throw ValidationException::withMessages([
                         'tooth_numbers' => "Invalid tooth number: {$number}.",
                     ]);
@@ -1131,7 +1177,7 @@ class PatientTreatmentService
 
         $allowed = collect($treatment->teeth()->pluck('tooth_number')->all())->map(fn ($n) => (string) $n);
         foreach ($normalized as $number) {
-            if (! preg_match('/^[1-4][1-8]$/', $number)) {
+            if (! ToothNumber::isValid($number)) {
                 throw ValidationException::withMessages([
                     'tooth_numbers' => "Invalid tooth number: {$number}.",
                 ]);
@@ -1205,10 +1251,9 @@ class PatientTreatmentService
 
     private function assertDeletingTreatmentKeepsInvoiceSettled(PatientTreatment $treatment): void
     {
-        $invoiceIds = InvoiceItem::query()
+        $invoiceIds = InvoiceService::lockOrder(InvoiceItem::query()
             ->where('patient_treatment_id', $treatment->id)
-            ->pluck('invoice_id')
-            ->unique();
+            ->pluck('invoice_id'));
 
         $stateSql = app(InvoiceItemStateSql::class);
         $factsReader = app(InvoiceItemFactsReader::class);

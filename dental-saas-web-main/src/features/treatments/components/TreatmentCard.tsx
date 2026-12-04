@@ -35,6 +35,10 @@ import {
 import { useLocale, usePermissions, useRole, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
 import { ChevronDownIcon, PlusIcon } from "@/icons";
+import Checkbox from "@/components/form/input/Checkbox";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { DateInput } from "@/components/form/DateInput";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 const ALL_CLINICAL_STATUSES: PatientTreatmentStatus[] = [
   "planned",
@@ -97,6 +101,7 @@ export const TreatmentCard: React.FC<TreatmentCardProps> = ({
   extraMeta,
 }) => {
   const { t, formatCurrency, formatDateTime, locale } = useLocale();
+  const { confirm, prompt, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const { role } = useRole();
   const { canChangePrice: changePrice } = usePermissions();
@@ -200,7 +205,12 @@ export const TreatmentCard: React.FC<TreatmentCardProps> = ({
     try {
       let cancellation_reason: string | undefined;
       if (status === "cancelled") {
-        cancellation_reason = window.prompt(t("patientProfile.cancellationReason", "Cancellation reason")) || undefined;
+        cancellation_reason =
+          (await prompt({
+            title: t("patientProfile.cancelTreatmentTitle", "Cancel this treatment?"),
+            inputLabel: t("patientProfile.cancellationReason", "Cancellation reason"),
+            confirmLabel: t("patientProfile.confirmCancellation", "Confirm cancellation"),
+          })) || undefined;
         if (!cancellation_reason) return;
       }
       await patientTreatmentsApi.updateClinicalStatus(treatment.id, { clinical_status: status, cancellation_reason });
@@ -212,7 +222,11 @@ export const TreatmentCard: React.FC<TreatmentCardProps> = ({
   };
 
   const deleteTreatment = async () => {
-    if (!window.confirm(t("patientProfile.deleteConfirm", "Delete this treatment? This cannot be undone."))) return;
+    const ok = await confirm({
+      title: t("patientProfile.deleteConfirm", "Delete this treatment? This cannot be undone."),
+      confirmLabel: t("common.delete", "Delete"),
+    });
+    if (!ok) return;
     try {
       await patientTreatmentsApi.deleteTreatment(treatment.id);
       toast.success(t("patientProfile.deleted", "Treatment deleted"));
@@ -303,6 +317,7 @@ export const TreatmentCard: React.FC<TreatmentCardProps> = ({
 
   return (
     <article className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      {confirmDialog}
       <div className="flex items-start gap-2 px-3 py-3">
         <button
           type="button"
@@ -375,17 +390,16 @@ export const TreatmentCard: React.FC<TreatmentCardProps> = ({
               )}
               {manageStatus && (
                 <>
-                  <select
+                  <SelectMenu
+                    aria-label={t("common.status", "Status")}
                     value={clinicalStatus}
-                    onChange={(event) => void updateClinicalStatus(event.target.value as PatientTreatmentStatus)}
-                    className="h-8 rounded-lg border border-gray-200 bg-white px-2.5 text-xs dark:border-gray-800 dark:bg-gray-900 dark:text-white"
-                  >
-                    {statusOptions.map((status) => (
-                      <option key={status} value={status}>
-                        {t(`odontogram.clinicalStatus.${status}`, status.replaceAll("_", " "))}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => void updateClinicalStatus(next as PatientTreatmentStatus)}
+                    className="h-8 w-auto px-2.5 text-xs"
+                    options={statusOptions.map((status) => ({
+                      value: status,
+                      label: t(`odontogram.clinicalStatus.${status}`, status.replaceAll("_", " ")),
+                    }))}
+                  />
                   {hasUnresolvedTeeth(treatment) && (
                     <span className="text-[10px] text-amber-600">
                       {t("treatments.completeTeethFirst", "Mark the remaining teeth first.")}
@@ -476,11 +490,9 @@ export const TreatmentCard: React.FC<TreatmentCardProps> = ({
                       className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-100 bg-gray-50/60 px-2 py-2 dark:border-gray-800 dark:bg-gray-900/40"
                     >
                       {markTeeth && (
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={selectedTeeth.includes(tooth.tooth_number)}
                           onChange={() => toggleSelectTooth(tooth.tooth_number)}
-                          className="shrink-0"
                         />
                       )}
                       <span className="font-mono text-xs font-semibold">{formatChartToothLabel(tooth.tooth_number)}</span>
@@ -642,27 +654,22 @@ function SessionForm({
       <p className="text-xs font-semibold text-brand-800 dark:text-brand-200">{t("odontogram.newSession", "Record what happened")}</p>
       <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-300">
         {t("odontogram.sessionDate", "Session date")}
-        <input
-          type="date"
+        <DateInput
           value={sessionDate}
-          onChange={(event) => setSessionDate(event.target.value)}
-          className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
+          onChange={setSessionDate}
+          wrapperClassName="relative mt-1"
+          className="h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
         />
       </label>
       <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-300">
         {t("odontogram.sessionDentist", "Session dentist")}
-        <select
+        <SelectMenu
           value={dentistId}
-          onChange={(event) => setDentistId(event.target.value)}
-          className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
-        >
-          <option value="">{t("odontogram.selectDentist", "Select dentist")}</option>
-          {doctors.map((doctor) => (
-            <option key={doctor.id} value={doctor.id}>
-              {doctor.name}
-            </option>
-          ))}
-        </select>
+          onChange={setDentistId}
+          placeholder={t("odontogram.selectDentist", "Select dentist")}
+          className="mt-1 h-9 text-xs"
+          options={doctors.map((doctor) => ({ value: doctor.id, label: doctor.name }))}
+        />
       </label>
       {scope === "tooth" && teeth.length > 0 && (
         <div>
@@ -694,7 +701,7 @@ function SessionForm({
         />
       </label>
       <label className="flex items-center gap-2 text-[11px] text-gray-700 dark:text-gray-300">
-        <input type="checkbox" checked={markSessionCompleted} onChange={(event) => setMarkSessionCompleted(event.target.checked)} />
+        <Checkbox checked={markSessionCompleted} onChange={setMarkSessionCompleted} />
         {t("treatments.markVisitCompleted", "Mark this visit as completed")}
       </label>
       <div className="flex justify-end">

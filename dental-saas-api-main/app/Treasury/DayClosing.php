@@ -45,6 +45,15 @@ final class DayClosing
                 $this->fail('business_date', 'treasury.already_closed');
             }
 
+            $reopened = $this->firstReopenedDay();
+            if ($reopened !== null && $reopened < $date) {
+                // Closing a later day would close the reopened one as an automatic closing
+                // and drop its count: whoever reopened it closes it again by hand first.
+                throw ValidationException::withMessages([
+                    'business_date' => __('treasury.reopened_day_open', ['date' => $reopened]),
+                ]);
+            }
+
             if ($actor !== null && ! $this->access->can($actor, 'treasury:history')) {
                 $this->assertMayCloseWithoutHistory($date, $countedCash);
             }
@@ -117,7 +126,7 @@ final class DayClosing
 
     /**
      * Closes, oldest first, every ended day with money rows that has no closing, each with its own
-     * snapshot. A reopened day is not closed by itself: it waits until a later day closes.
+     * snapshot. It stops before a reopened day, which waits to be closed by hand.
      *
      * @return list<CashClosing>
      */
@@ -134,16 +143,13 @@ final class DayClosing
         return DB::transaction(function () use ($ended): array {
             $this->businessDay->lockClinic(exclusive: true);
 
-            $due = $this->openDaysWithRows($ended);
-            $reopened = CashClosing::query()
-                ->whereNotNull('reopened_at')
-                ->get(['business_date'])
-                ->map(fn (CashClosing $closing): string => $closing->business_date->format('Y-m-d'))
-                ->all();
-
-            while ($due !== [] && in_array(end($due), $reopened, true)) {
-                array_pop($due);
-            }
+            // A reopened day waits for a closing by hand, and so does every day after it:
+            // days close in order, and closing a later one would close it too.
+            $reopened = $this->firstReopenedDay();
+            $due = array_values(array_filter(
+                $this->openDaysWithRows($ended),
+                fn (string $day): bool => $reopened === null || $day < $reopened,
+            ));
 
             return array_map(fn (string $day): CashClosing => $this->closeDay($day, null), $due);
         });
@@ -206,6 +212,19 @@ final class DayClosing
      * Reception closes only from the window before closing time (any time for an earlier day),
      * and with the blind count, so the count matches the drawer at close.
      */
+    /**
+     * Earliest day that was reopened and not closed again (reopen() keeps its closing row).
+     */
+    private function firstReopenedDay(): ?string
+    {
+        $closing = CashClosing::query()
+            ->whereNotNull('reopened_at')
+            ->orderBy('business_date')
+            ->first(['business_date']);
+
+        return $closing?->business_date->format('Y-m-d');
+    }
+
     private function assertMayCloseWithoutHistory(string $date, ?string $countedCash): void
     {
         if ($countedCash === null) {

@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { pickComboboxOption } from "@/test/pickComboboxOption";
 import { CashMovementFormModal } from "./CashMovementFormModal";
 
 const permissionState = vi.hoisted(() => ({ withdraw: true }));
@@ -13,9 +14,11 @@ vi.mock("@/components/ui/modal", () => ({
 
 vi.mock("@/components/common/ToothSpinner", () => ({ default: () => null }));
 
-const cashOut = vi.hoisted(() => ({ check: vi.fn<(amount: string) => boolean>(() => true) }));
+const cashOut = vi.hoisted(() => ({ check: vi.fn<(amount: string) => Promise<boolean>>(async () => true) }));
 
-vi.mock("@/features/treasury/hooks/useCashOutCheck", () => ({ useCashOutCheck: () => cashOut.check }));
+vi.mock("@/features/treasury/hooks/useCashOutCheck", () => ({
+  useCashOutCheck: () => ({ check: cashOut.check, dialog: null }),
+}));
 
 vi.mock("@/hooks", () => ({
   useLocale: () => ({
@@ -29,14 +32,14 @@ describe("CashMovementFormModal", () => {
   afterEach(() => {
     permissionState.withdraw = true;
     cashOut.check.mockReset();
-    cashOut.check.mockReturnValue(true);
+    cashOut.check.mockResolvedValue(true);
     cleanup();
   });
 
   it("checks cash going out against the drawer and stops when the warning is cancelled", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
-    cashOut.check.mockReturnValue(false);
+    cashOut.check.mockResolvedValue(false);
     render(<CashMovementFormModal isOpen onClose={() => undefined} onSubmit={onSubmit} />);
 
     await user.type(screen.getByRole("spinbutton", { name: "Amount" }), "900");
@@ -51,7 +54,7 @@ describe("CashMovementFormModal", () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<CashMovementFormModal isOpen onClose={() => undefined} onSubmit={onSubmit} />);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Movement type" }), "cash_in");
+    await pickComboboxOption(user, "Movement type", "cash_in");
     await user.type(screen.getByRole("spinbutton", { name: "Amount" }), "25");
     await user.type(screen.getByRole("textbox", { name: "Notes" }), "Change");
     await user.click(screen.getByRole("button", { name: "Save movement" }));
@@ -60,12 +63,14 @@ describe("CashMovementFormModal", () => {
     expect(onSubmit).toHaveBeenCalled();
   });
 
-  it("offers only cash in without cashMovement:withdraw", () => {
+  it("offers only cash in without cashMovement:withdraw", async () => {
+    const user = userEvent.setup();
     permissionState.withdraw = false;
     render(<CashMovementFormModal isOpen onClose={() => undefined} onSubmit={vi.fn()} />);
 
     const select = screen.getByRole("combobox", { name: "Movement type" });
-    expect(select).toHaveValue("cash_in");
+    expect(select).toHaveTextContent("cash_in");
+    await user.click(select);
     expect(screen.getAllByRole("option")).toHaveLength(1);
     expect(screen.getByRole("option", { name: "cash_in" })).toBeInTheDocument();
   });
@@ -75,14 +80,14 @@ describe("CashMovementFormModal", () => {
     const onSubmit = vi.fn();
     render(<CashMovementFormModal isOpen onClose={() => undefined} onSubmit={onSubmit} />);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Movement type" }), "cash_in");
+    await pickComboboxOption(user, "Movement type", "cash_in");
     await user.type(screen.getByRole("spinbutton", { name: "Amount" }), "25");
     await user.click(screen.getByRole("button", { name: "Save movement" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText("Notes are required for cash in and cash out.")).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Movement type" }), "cash_out");
+    await pickComboboxOption(user, "Movement type", "cash_out");
     await user.click(screen.getByRole("button", { name: "Save movement" }));
     expect(onSubmit).not.toHaveBeenCalled();
   });

@@ -113,6 +113,14 @@ export const treatmentTemplatesApi = {
     return apiClient.patch<TreatmentTemplate>(`/treatment-templates/${id}/toggle-active`);
   },
 
+  setBookingDefault(id: string): Promise<TreatmentTemplate> {
+    return apiClient.put<TreatmentTemplate>(`/treatment-templates/${id}/booking-default`);
+  },
+
+  clearBookingDefault(id: string): Promise<TreatmentTemplate> {
+    return apiClient.delete<TreatmentTemplate>(`/treatment-templates/${id}/booking-default`);
+  },
+
   deleteTemplate(id: string): Promise<void> {
     return apiClient.delete(`/treatment-templates/${id}`);
   },

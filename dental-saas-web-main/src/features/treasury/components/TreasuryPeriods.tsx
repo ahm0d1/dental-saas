@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useLocale } from "@/hooks";
 import { moneySign } from "../money";
 import { TreasuryDrawerPeriod } from "../types";
@@ -11,13 +11,14 @@ interface TreasuryPeriodsProps {
   timezone: string;
 }
 
-function clock(iso: string | null, timezone: string): string | null {
+function clock(iso: string | null, timezone: string, isArabic: boolean): string | null {
   if (!iso) return null;
-  return clinicDateAndTimeFromIso(iso, timezone)?.time ?? null;
+  return clinicTimeLabel(iso, timezone, isArabic) || null;
 }
 
 export function TreasuryPeriods({ periods, timezone }: TreasuryPeriodsProps) {
-  const { t, formatCurrency } = useLocale();
+  const { t, locale, formatCurrency } = useLocale();
+  const isArabic = locale === "ar";
   const format = (value: string) =>
     formatCurrency(value, "EGP", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -28,8 +29,8 @@ export function TreasuryPeriods({ periods, timezone }: TreasuryPeriodsProps) {
       </h2>
       <ul className="mt-3 space-y-4">
         {periods.map((period, index) => {
-          const from = clock(period.from, timezone);
-          const to = clock(period.to, timezone);
+          const from = clock(period.from, timezone, isArabic);
+          const to = clock(period.to, timezone, isArabic);
           const range = from && to
             ? t("treasury.periodRange", "{from} – {to}").replace("{from}", from).replace("{to}", to)
             : from

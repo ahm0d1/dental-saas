@@ -177,12 +177,12 @@ describe("TreasuryView", () => {
     renderTreasury();
 
     expect(await screen.findByText("Open")).toBeInTheDocument();
-    expect(screen.getByText("09:00 - 21:00")).toBeInTheDocument();
-    expect(screen.getByText("Closes automatically at 21:30")).toBeInTheDocument();
+    expect(screen.getByText("09:00 AM - 09:00 PM")).toBeInTheDocument();
+    expect(screen.getByText("Closes automatically at 09:30 PM")).toBeInTheDocument();
     expect(screen.getByText(/1,500\.00/)).toBeInTheDocument();
     expect(screen.getByText(/3,150\.00/)).toBeInTheDocument();
     expect(screen.getByText("Ahmed Ali")).toBeInTheDocument();
-    expect(screen.getByText("12:15")).toBeInTheDocument();
+    expect(screen.getByText("12:15 PM")).toBeInTheDocument();
     expect(screen.queryByText("Counted cash")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Record the cash count for these days." })).not.toBeInTheDocument();
   });
@@ -229,7 +229,7 @@ describe("TreasuryView", () => {
     expect(await screen.findByRole("region", { name: "Needs your attention" })).toBeInTheDocument();
     expect(screen.getByText("Waiting for the cash count")).toBeInTheDocument();
     expect(screen.getByText("Differences to review")).toBeInTheDocument();
-    expect(screen.getByText("Nada handed over at 10:15")).toBeInTheDocument();
+    expect(screen.getByText("Nada handed over at 10:15 AM")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Record the cash count for these days." })).not.toBeInTheDocument();
     reviewer.unmount();
 
@@ -407,7 +407,7 @@ describe("TreasuryView", () => {
     renderTreasury();
 
     expect(await screen.findByText("Ahmed Ali")).toBeInTheDocument();
-    expect(screen.getByTestId("treasury-count-status")).toHaveTextContent("Counted by Nada at 20:05");
+    expect(screen.getByTestId("treasury-count-status")).toHaveTextContent("Counted by Nada at 08:05 PM");
     expect(screen.queryByText("Opening cash")).not.toBeInTheDocument();
     expect(screen.queryByText("Expected cash")).not.toBeInTheDocument();
     expect(screen.queryByText("Cash in")).not.toBeInTheDocument();
@@ -479,7 +479,7 @@ describe("TreasuryView", () => {
     renderTreasury();
 
     expect(await screen.findByTestId("handover-receive")).toHaveTextContent(
-      "Nada handed over the drawer at 20:05. Count it and receive it.",
+      "Nada handed over the drawer at 08:05 PM. Count it and receive it.",
     );
     expect(screen.getByRole("button", { name: "Receive the drawer" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Hand over the drawer" })).not.toBeInTheDocument();
@@ -606,8 +606,8 @@ describe("TreasuryView", () => {
       handovers: [handover],
     };
     const blind = renderTreasury();
-    expect(await screen.findByText("Handed by Mona at 10:15")).toBeInTheDocument();
-    expect(screen.getByText("Received by Nada at 14:05")).toBeInTheDocument();
+    expect(await screen.findByText("Handed by Mona at 10:15 AM")).toBeInTheDocument();
+    expect(screen.getByText("Received by Nada at 02:05 PM")).toBeInTheDocument();
     expect(screen.getByText("Received")).toBeInTheDocument();
     expect(screen.queryByText("Expected")).not.toBeInTheDocument();
     expect(screen.queryByText("Drawer was short")).not.toBeInTheDocument();
@@ -620,7 +620,7 @@ describe("TreasuryView", () => {
     api.day = day({ handovers: [handover], transactions: [] });
     renderTreasury();
 
-    expect(await screen.findByText("Handed by Mona at 10:15")).toBeInTheDocument();
+    expect(await screen.findByText("Handed by Mona at 10:15 AM")).toBeInTheDocument();
     expect(screen.getByText("Drawer was short")).toBeInTheDocument();
     expect(screen.getByText("Still short")).toBeInTheDocument();
     const differences = screen.getAllByTestId("handover-difference");
@@ -712,7 +712,7 @@ describe("TreasuryView", () => {
     renderTreasury();
 
     expect(await screen.findByRole("heading", { name: "Drawer periods" })).toBeInTheDocument();
-    expect(screen.getByText("10:00 – 14:00")).toBeInTheDocument();
+    expect(screen.getByText("10:00 AM – 02:00 PM")).toBeInTheDocument();
     expect(screen.getByText("Unassigned")).toBeInTheDocument();
   });
 
@@ -802,8 +802,8 @@ describe("TreasuryView", () => {
     expect(within(byPerson).getByRole("cell", { name: "Unknown" })).toBeInTheDocument();
     expect(within(byPerson).getByRole("cell", { name: /100\.00/ })).toBeInTheDocument();
     expect(within(byPerson).getByRole("cell", { name: /75\.00/ })).toBeInTheDocument();
-    expect(screen.getByText("10:00 – 14:00")).toBeInTheDocument();
-    expect(screen.getByText("From 14:00")).toBeInTheDocument();
+    expect(screen.getByText("10:00 AM – 02:00 PM")).toBeInTheDocument();
+    expect(screen.getByText("From 02:00 PM")).toBeInTheDocument();
     expect(screen.getByText("Unassigned")).toBeInTheDocument();
     expect(screen.getByText("Not counted yet")).toBeInTheDocument();
     const difference = screen.getByTestId("period-difference");
@@ -958,7 +958,7 @@ describe("TreasuryView", () => {
     });
     const unreviewed = renderTreasury();
     expect(await screen.findByTestId("treasury-difference")).toBeInTheDocument();
-    expect(screen.getByText("Handed by Mona at 10:15")).toBeInTheDocument();
+    expect(screen.getByText("Handed by Mona at 10:15 AM")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark as reviewed" })).not.toBeInTheDocument();
     unreviewed.unmount();
 
@@ -981,7 +981,7 @@ describe("TreasuryView", () => {
       ],
     };
     renderTreasury();
-    expect(await screen.findByText("Handed by Mona at 10:15")).toBeInTheDocument();
+    expect(await screen.findByText("Handed by Mona at 10:15 AM")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark as reviewed" })).not.toBeInTheDocument();
   });
 
@@ -998,7 +998,7 @@ describe("TreasuryView", () => {
     });
     renderTreasury();
 
-    expect(await screen.findByText("Reviewed by Mona at 20:05")).toBeInTheDocument();
+    expect(await screen.findByText("Reviewed by Mona at 08:05 PM")).toBeInTheDocument();
     expect(screen.getByText("Accepted the short count")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark as reviewed" })).not.toBeInTheDocument();
   });
@@ -1049,7 +1049,7 @@ describe("TreasuryView", () => {
     });
     renderTreasury();
 
-    expect(await screen.findByText("Reviewed by Nada at 14:05")).toBeInTheDocument();
+    expect(await screen.findByText("Reviewed by Nada at 02:05 PM")).toBeInTheDocument();
     expect(screen.getByText("Owner accepted")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark as reviewed" })).not.toBeInTheDocument();
   });

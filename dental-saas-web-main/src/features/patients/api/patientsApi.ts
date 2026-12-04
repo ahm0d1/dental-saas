@@ -19,6 +19,11 @@ export const patientsApi = {
     return apiClient.getPaginated<Patient>("/patients", params);
   },
 
+  /** Addresses already used in the clinic, most used first. */
+  getAddressSuggestions(): Promise<string[]> {
+    return apiClient.get<string[]>("/patients/address-suggestions");
+  },
+
   getPatient(id: string): Promise<Patient> {
     return apiClient.get<Patient>(`/patients/${id}`);
   },

@@ -84,7 +84,7 @@ describe("OwnerAttentionBanner", () => {
     expect(screen.queryByText("Waiting for the cash count")).not.toBeInTheDocument();
     expect(screen.queryByText("Differences to review")).not.toBeInTheDocument();
     expect(screen.getByText("Drawer hand-over not received yet")).toBeInTheDocument();
-    expect(screen.getByText("Nada handed over at 10:15")).toBeInTheDocument();
+    expect(screen.getByText("Nada handed over at 10:15 AM")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

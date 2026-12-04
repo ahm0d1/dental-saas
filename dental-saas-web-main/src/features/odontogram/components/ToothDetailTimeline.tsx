@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { OdontogramToothData, PatientTreatment, ToothNote, TreatmentToothStatus } from "@/types";
-import { getChartToothNumber, getToothLocationName } from "../utils/toothNames";
+import { getListedToothNumber, getToothLocationName } from "../utils/toothNames";
 import { groupNotesByToothRow } from "../utils/groupNotesByToothRow";
 import { TreatmentToothInlineRow } from "@/features/treatments/components/TreatmentToothInlineRow";
 import Badge from "@/components/ui/badge/Badge";
@@ -85,7 +85,7 @@ export const ToothDetailTimeline: React.FC<{
     );
   }
 
-  const chartNumber = getChartToothNumber(toothNumber);
+  const chartNumber = getListedToothNumber(toothNumber);
   const filterLabel = (id: StatusFilter) => {
     if (id === "all") return t("odontogram.filterAll", "All");
     return t(`treatments.toothStatus.${id}`, id.replaceAll("_", " "));
@@ -94,14 +94,16 @@ export const ToothDetailTimeline: React.FC<{
   return (
     <div className="rounded-[10px] border border-gray-200 bg-white p-4 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
       <div className="mb-4 flex items-start gap-3 border-b border-gray-100 pb-4 dark:border-gray-800">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-brand-50 text-lg font-bold text-brand-700 dark:bg-brand-950 dark:text-brand-200">
+        <div
+          title={getToothLocationName(toothNumber, "en")}
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-brand-50 font-bold text-brand-700 dark:bg-brand-950 dark:text-brand-200 ${chartNumber.length > 1 ? "text-sm" : "text-lg"}`}
+        >
           {chartNumber}
         </div>
         <div className="min-w-0">
           <h4 className="text-sm font-bold text-gray-900 dark:text-white">
-            {t("odontogram.selectedTooth", "Selected Tooth")} #{chartNumber}
+            {t("odontogram.selectedTooth", "Selected Tooth")} <span dir="ltr">{chartNumber}</span>
           </h4>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{getToothLocationName(toothNumber, locale)}</p>
           {toothData && (
             <div className="mt-2">
               <Badge color={stateBadgeColor[toothData.state] ?? "light"} size="sm">

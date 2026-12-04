@@ -1,4 +1,5 @@
 import extracted from "./extractedTeeth.json";
+import extractedPrimary from "./extractedPrimaryTeeth.json";
 
 export interface ExtractedToothPath {
   d: string;
@@ -20,6 +21,9 @@ export interface ExtractedToothDefinition {
 export const EXPORTED_CHART_VIEWBOX = extracted.viewBox as { width: number; height: number };
 
 export const EXPORTED_DENTAL_TEETH: ExtractedToothDefinition[] = extracted.teeth as ExtractedToothDefinition[];
+
+export const EXPORTED_PRIMARY_TEETH: ExtractedToothDefinition[] =
+  extractedPrimary.teeth as ExtractedToothDefinition[];
 
 export const EXPORTED_TEETH_BY_NUMBER: Record<string, ExtractedToothDefinition> = Object.fromEntries(
   EXPORTED_DENTAL_TEETH.map((tooth) => [tooth.number, tooth])

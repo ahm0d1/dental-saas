@@ -17,6 +17,7 @@ import { queryKeys } from "@/lib/query/queryKeys";
 import { canMarkTeeth, canReopenTooth } from "@/lib/treatmentUiRbac";
 import { parseWholeUnitAmount, toWholeUnitAmount, wholeUnitMoneyInputProps } from "@/lib/wholeUnitMoneyInput";
 import type { ToothNote, TreatmentToothStatus } from "@/types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 function statusBadgeColor(status: TreatmentToothStatus): "success" | "warning" | "info" | "error" | "light" {
   if (status === "done") return "success";
@@ -409,6 +410,7 @@ function ProcedureToothNotes({
   notes: ToothNote[];
 }) {
   const { t, formatDateTime } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const canView = useCan("toothRecord:view");
   const canCreate = useCan("toothRecord:create");
   const queryClient = useQueryClient();
@@ -460,7 +462,11 @@ function ProcedureToothNotes({
 
   const deleteNote = async (noteId: string) => {
     if (deletingId) return;
-    if (!window.confirm(t("odontogram.confirmDelete", "Delete this note?"))) return;
+    const ok = await confirm({
+      title: t("odontogram.confirmDelete", "Delete this note?"),
+      confirmLabel: t("common.delete", "Delete"),
+    });
+    if (!ok) return;
     setDeletingId(noteId);
     try {
       await toothNotesApi.delete(noteId);
@@ -472,6 +478,7 @@ function ProcedureToothNotes({
 
   return (
     <div className="mt-2 space-y-2 border-t border-gray-100 pt-2 dark:border-gray-800" data-testid="tooth-notes">
+      {confirmDialog}
       <div className="flex items-center justify-between gap-2">
         <h6 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
           {t("odontogram.notes", "Notes")}

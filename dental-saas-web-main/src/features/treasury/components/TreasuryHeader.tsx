@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { DateFilter } from "@/components/common/DateFilter";
 import { formatCalendarDate } from "@/features/lab-works/utils/labWorkDates";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
+import { formatTimeAmPm } from "@/lib/dateUtils";
 import { useCan, useLocale } from "@/hooks";
 import { TreasuryDayReport, TreasuryStatus } from "../types";
 
@@ -31,21 +32,22 @@ export function TreasuryHeader({
   onRecordCount,
 }: TreasuryHeaderProps) {
   const { t, locale } = useLocale();
+  const isArabic = locale === "ar";
   const canViewHistory = useCan("treasury:history");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hours = status.working_hours_today;
-  const autoClose = status.auto_close_at
-    ? clinicDateAndTimeFromIso(status.auto_close_at, status.timezone)
-    : null;
+  const autoCloseTime = status.auto_close_at
+    ? clinicTimeLabel(status.auto_close_at, status.timezone, isArabic)
+    : "";
   const receptionCloseAt = status.reception_close_from ? new Date(status.reception_close_from).getTime() : Number.NaN;
-  const receptionClose =
+  const receptionCloseTime =
     status.reception_close_from && !Number.isNaN(receptionCloseAt)
-      ? clinicDateAndTimeFromIso(status.reception_close_from, status.timezone)
-      : null;
+      ? clinicTimeLabel(status.reception_close_from, status.timezone, isArabic)
+      : "";
   const closeLocked =
     !canViewHistory &&
     selectedDate === status.today &&
-    receptionClose !== null &&
+    receptionCloseTime !== "" &&
     nowMs < receptionCloseAt;
 
   useEffect(() => {
@@ -60,9 +62,9 @@ export function TreasuryHeader({
   const isCurrentOpenDay = selectedDate === status.current_business_date && day?.status === "open";
   // A day that has not started cannot be closed (the API answers 422).
   const canCloseSelected = canClose && day?.status === "open" && selectedDate <= status.today;
-  const countedAt = day?.closing?.counted_at
-    ? clinicDateAndTimeFromIso(day.closing.counted_at, status.timezone)
-    : null;
+  const countedAtTime = day?.closing?.counted_at
+    ? clinicTimeLabel(day.closing.counted_at, status.timezone, isArabic)
+    : "";
 
   return (
     <div className="space-y-4">
@@ -91,14 +93,14 @@ export function TreasuryHeader({
             <p className="text-sm text-gray-600 dark:text-gray-300">
               {hours.is_open
                 ? t("treasury.hours", "{open} - {close}")
-                    .replace("{open}", hours.open)
-                    .replace("{close}", hours.close)
+                    .replace("{open}", formatTimeAmPm(hours.open, isArabic))
+                    .replace("{close}", formatTimeAmPm(hours.close, isArabic))
                 : t("treasury.clinicClosedToday", "The clinic is closed today.")}
             </p>
           )}
-          {autoClose && isCurrentOpenDay && (
+          {autoCloseTime && isCurrentOpenDay && (
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              {t("treasury.autoCloseAt", "Closes automatically at {time}").replace("{time}", autoClose.time)}
+              {t("treasury.autoCloseAt", "Closes automatically at {time}").replace("{time}", autoCloseTime)}
             </p>
           )}
           {day?.status === "closed" && day.closing && (
@@ -108,11 +110,11 @@ export function TreasuryHeader({
                 : t("treasury.closedBy", "Closed by {name}").replace("{name}", day.closing.closed_by?.name ?? "—")}
             </p>
           )}
-          {day?.closing?.counted_by && countedAt && (
+          {day?.closing?.counted_by && countedAtTime && (
             <p className="text-sm font-medium text-gray-800 dark:text-gray-100" data-testid="treasury-count-status">
               {t("treasury.countedByAt", "Counted by {name} at {time}")
                 .replace("{name}", day.closing.counted_by.name)
-                .replace("{time}", countedAt.time)}
+                .replace("{time}", countedAtTime)}
             </p>
           )}
         </div>
@@ -166,11 +168,11 @@ export function TreasuryHeader({
               >
                 {t("treasury.closeNow", "Close now")}
               </button>
-              {closeLocked && receptionClose && (
+              {closeLocked && receptionCloseTime && (
                 <p className="text-xs text-gray-600 dark:text-gray-300">
                   {t("treasury.closingAvailableFrom", "Closing is available from {time}").replace(
                     "{time}",
-                    receptionClose.time,
+                    receptionCloseTime,
                   )}
                 </p>
               )}

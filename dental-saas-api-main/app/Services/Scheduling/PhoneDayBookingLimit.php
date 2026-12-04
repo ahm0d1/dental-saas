@@ -67,14 +67,70 @@ class PhoneDayBookingLimit
         }
     }
 
-    public function requestsOnDay(Appointment $appointment): int
+    /**
+     * requestsOnDay for a whole list in one query (the booking requests page).
+     *
+     * @param  iterable<Appointment>  $appointments
+     * @return array<string, int> appointment id => requests from that phone on its day
+     */
+    public function requestsOnDayFor(iterable $appointments): array
     {
-        $e164 = $appointment->submitted_phone_e164;
-        if (! is_string($e164) || $e164 === '') {
-            return 0;
+        $zone = $this->zone();
+        $counts = [];
+        $days = [];
+        $from = null;
+        $to = null;
+
+        foreach ($appointments as $appointment) {
+            $e164 = $appointment->submitted_phone_e164;
+            $counts[$appointment->id] = 0;
+            if (! is_string($e164) || $e164 === '') {
+                continue;
+            }
+
+            $day = $appointment->scheduled_at->copy()->timezone($zone)->startOfDay();
+            $start = $day->copy()->utc();
+            $end = $day->copy()->addDay()->utc();
+            $days[$appointment->id] = [$e164, $start, $end];
+            $from = $from === null || $start->lt($from) ? $start : $from;
+            $to = $to === null || $end->gt($to) ? $end : $to;
         }
 
-        return $this->matching($e164, $appointment->scheduled_at, null)->count();
+        if ($days === []) {
+            return $counts;
+        }
+
+        $phones = array_values(array_unique(array_column($days, 0)));
+        $rows = Appointment::query()
+            ->with(['patient' => fn ($query) => $query->withoutGlobalScope(Patient::PLACEHOLDER_SCOPE)])
+            ->where('scheduled_at', '>=', $from)
+            ->where('scheduled_at', '<', $to)
+            ->whereIn('status', self::COUNTED)
+            ->where(function ($query) use ($phones): void {
+                $query->whereIn('submitted_phone_e164', $phones)
+                    ->orWhereHas('patient', function ($patient) use ($phones): void {
+                        $patient->withoutGlobalScope(Patient::PLACEHOLDER_SCOPE)
+                            ->where('is_portal_placeholder', false)
+                            ->whereIn('phone_e164', $phones);
+                    });
+            })
+            ->get();
+
+        // Same rule as matching(): the submitted phone, or a real patient's phone, on that day.
+        foreach ($days as $id => [$e164, $start, $end]) {
+            $counts[$id] = $rows->filter(function (Appointment $row) use ($e164, $start, $end): bool {
+                if ($row->scheduled_at->lt($start) || $row->scheduled_at->gte($end)) {
+                    return false;
+                }
+
+                $patient = $row->patient;
+
+                return $row->submitted_phone_e164 === $e164
+                    || ($patient !== null && ! $patient->is_portal_placeholder && $patient->phone_e164 === $e164);
+            })->count();
+        }
+
+        return $counts;
     }
 
     /**

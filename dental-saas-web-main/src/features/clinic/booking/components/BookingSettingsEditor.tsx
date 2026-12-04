@@ -6,6 +6,7 @@ import { useLocale, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
 import { bookingSettingsApi } from "../api/bookingSettingsApi";
 import type { ClinicBookingSettings, ClinicBookingSettingsUpdate } from "../types";
+import Checkbox from "@/components/form/input/Checkbox";
 
 const EMPTY: ClinicBookingSettings = {
   slug: "",
@@ -186,20 +187,16 @@ export const BookingSettingsEditor: React.FC = () => {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={switchClass}>
             {t("bookingSettings.onlineBooking", "Online booking")}
-            <input
-              type="checkbox"
-              className="size-4 accent-brand-500"
+            <Checkbox
               checked={draft.online_booking_enabled}
-              onChange={(event) => setField("online_booking_enabled", event.target.checked)}
+              onChange={(checked) => setField("online_booking_enabled", checked)}
             />
           </label>
           <label className={switchClass}>
             {t("bookingSettings.whatsapp", "WhatsApp")}
-            <input
-              type="checkbox"
-              className="size-4 accent-brand-500"
+            <Checkbox
               checked={draft.whatsapp_enabled}
-              onChange={(event) => setField("whatsapp_enabled", event.target.checked)}
+              onChange={(checked) => setField("whatsapp_enabled", checked)}
             />
           </label>
         </div>
@@ -315,11 +312,9 @@ export const BookingSettingsEditor: React.FC = () => {
         </div>
         <label className={`${switchClass} mt-4`}>
           {t("bookingSettings.anyDoctor", "Allow reschedule with any online doctor")}
-          <input
-            type="checkbox"
-            className="size-4 shrink-0 accent-brand-500"
+          <Checkbox
             checked={draft.allow_reschedule_any_doctor}
-            onChange={(event) => setField("allow_reschedule_any_doctor", event.target.checked)}
+            onChange={(checked) => setField("allow_reschedule_any_doctor", checked)}
           />
         </label>
       </details>
@@ -335,12 +330,9 @@ export const BookingSettingsEditor: React.FC = () => {
             {draft.doctors.map((doctor) => (
               <label key={doctor.id} className={switchClass}>
                 {doctor.name}
-                <input
-                  type="checkbox"
-                  className="size-4 accent-brand-500"
+                <Checkbox
                   checked={doctor.accepts_online_booking}
-                  onChange={(event) => {
-                    const accepts = event.target.checked;
+                  onChange={(accepts) => {
                     setDraft((prev) => ({
                       ...prev,
                       doctors: prev.doctors.map((row) =>

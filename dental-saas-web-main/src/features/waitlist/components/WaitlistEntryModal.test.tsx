@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WaitlistEntryModal } from "./WaitlistEntryModal";
 import { WaitlistEntry } from "../types";
@@ -83,8 +83,15 @@ describe("WaitlistEntryModal", () => {
     expect(screen.getByRole("button", { name: /Evening/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Custom" }));
-    await user.type(screen.getByLabelText("From"), "12:00");
-    await user.type(screen.getByLabelText("To"), "11:00");
+    // The day has 96 times, so filter before choosing. A click through the
+    // full list is slow enough to trip the suite timeout.
+    const pickTime = (name: string, label: string) => {
+      fireEvent.click(screen.getByRole("combobox", { name }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: label.slice(0, 4) } });
+      fireEvent.click(screen.getByRole("option", { name: label }));
+    };
+    pickTime("From", "12:00 PM");
+    pickTime("To", "11:00 AM");
     await user.type(screen.getByRole("spinbutton", { name: "Duration (minutes)" }), "30");
     await user.click(screen.getByRole("button", { name: "Save" }));
 

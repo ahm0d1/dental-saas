@@ -7,7 +7,12 @@ import { doctorsApi } from "@/features/doctors/api/doctorsApi";
 import { useClinicHours } from "@/features/clinic/hours/useClinicHours";
 import { getWeekDates, weekDayColumnIndex } from "@/lib/dateUtils";
 import { useEnumLabels, useLocale } from "@/hooks";
-import { formatDateTime as formatDateTimeWithLocale, intlLocale } from "@/lib/i18n/formatters";
+import {
+  formatDateTime as formatDateTimeWithLocale,
+  formatTime,
+  intlLocale,
+  type Locale,
+} from "@/lib/i18n/formatters";
 import { formatAppointmentServiceLine } from "../utils/formatAppointmentServiceLine";
 import { TimeIcon } from "@/icons";
 
@@ -130,17 +135,20 @@ function computeOverflowPopoverPosition(rect: DOMRect): { top: number; left: num
   };
 }
 
-function formatStartTime(dateStr: string): string {
-  const d = new Date(dateStr);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+/** "9:30 AM" / "9:30 ص" */
+function formatStartTime(date: string | Date, locale: Locale): string {
+  return formatTime(date, locale, { hour: "numeric", minute: "2-digit" });
 }
 
-function formatTimeRange(appt: Appointment): string {
+function formatTimeRange(appt: Appointment, locale: Locale): string {
   const start = new Date(appt.scheduled_at);
   const end = new Date(start.getTime() + (appt.duration_minutes || 30) * 60000);
-  return `${formatStartTime(appt.scheduled_at)} - ${String(end.getHours()).padStart(2, "0")}:${String(
-    end.getMinutes()
-  ).padStart(2, "0")}`;
+  return `${formatStartTime(start, locale)} - ${formatStartTime(end, locale)}`;
+}
+
+/** Hour row label: "9 AM" / "9 ص" */
+function formatHourLabel(hour: number, locale: Locale): string {
+  return formatTime(new Date(2000, 0, 1, hour), locale, { hour: "numeric" });
 }
 
 function startOfDay(d: Date): Date {
@@ -243,15 +251,17 @@ function MobileAppointmentCard({
   doctorName,
   onSelect,
   showPatient = true,
+  locale,
 }: {
   appt: Appointment;
   barColor: string;
   doctorName: string;
   onSelect: (appt: Appointment) => void;
   showPatient?: boolean;
+  locale: Locale;
 }) {
   const patientName = appt.patient?.name || "Patient";
-  const timeLabel = formatTimeRange(appt);
+  const timeLabel = formatTimeRange(appt, locale);
 
   return (
     <button
@@ -296,6 +306,7 @@ function MobileDayView({
   canBookHour,
   dayClosed,
   showPatient = true,
+  locale,
 }: {
   hours: number[];
   selectedDate: Date;
@@ -308,6 +319,7 @@ function MobileDayView({
   canBookHour: (hour: number) => boolean;
   dayClosed: boolean;
   showPatient?: boolean;
+  locale: Locale;
 }) {
   const dayAppointments = useMemo(() => {
     return appointments
@@ -338,7 +350,7 @@ function MobileDayView({
           >
             <div className="w-11 shrink-0 pe-1 ps-0.5 pt-2 text-end">
               <span className="text-xs font-semibold text-gray-400 dark:text-gray-500">
-                {String(hour).padStart(2, "0")}.00
+                {formatHourLabel(hour, locale)}
               </span>
             </div>
             <div
@@ -370,6 +382,7 @@ function MobileDayView({
                     doctorName={docName}
                     onSelect={onSelectAppointment}
                     showPatient={showPatient}
+                    locale={locale}
                   />
                 );
               })}
@@ -477,6 +490,7 @@ function WeeklyAppointmentCard({
   onSelect,
   tooltipLines,
   showPatient = true,
+  locale,
 }: {
   appt: Appointment;
   barColor: string;
@@ -485,6 +499,7 @@ function WeeklyAppointmentCard({
   onSelect: (appt: Appointment) => void;
   tooltipLines: string[];
   showPatient?: boolean;
+  locale: Locale;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
@@ -521,7 +536,7 @@ function WeeklyAppointmentCard({
     };
   }, [tooltipPos]);
 
-  const timeStr = formatStartTime(appt.scheduled_at);
+  const timeStr = formatStartTime(appt.scheduled_at, locale);
   const patientName = appt.patient?.name || "Patient";
   const patientInits = patientInitials(patientName);
   const doctorLabel = doctorDisplayName.trim() || doctorInitialsText;
@@ -833,7 +848,7 @@ export const CalendarWeeklyGrid: React.FC<CalendarWeeklyGridProps> = ({
   const isLiveTimeInRange =
     currentHourFraction >= gridStartHour && currentHourFraction <= gridEndHour + 1;
   const liveTimeTopPx = (currentHourFraction - gridStartHour) * HOUR_HEIGHT;
-  const formattedLiveTime = `${String(liveTime.getHours()).padStart(2, "0")}.${String(liveTime.getMinutes()).padStart(2, "0")}`;
+  const formattedLiveTime = formatStartTime(liveTime, activeLocale);
 
   const dayHasOpening = useCallback(
     (date: Date) => filteredAppointments.some((appt) => isSameCalendarDay(new Date(appt.scheduled_at), date)),
@@ -952,6 +967,7 @@ export const CalendarWeeklyGrid: React.FC<CalendarWeeklyGridProps> = ({
           }
           dayClosed={staffMode ? isClosedDay(selectedDate) : !dayHasOpening(selectedDate)}
           showPatient={staffMode}
+          locale={activeLocale}
         />
       </div>
 
@@ -1023,8 +1039,8 @@ export const CalendarWeeklyGrid: React.FC<CalendarWeeklyGridProps> = ({
                   style={{ height: `${HOUR_HEIGHT}px` }}
                   className="relative border-b border-gray-100 px-1 text-end dark:border-gray-800/80 md:px-3"
                 >
-                  <span className="block pt-2 text-xs font-semibold text-gray-400 dark:text-gray-500">
-                    {String(hour).padStart(2, "0")}.00
+                  <span className="block pt-2 text-xs font-semibold leading-tight text-gray-400 dark:text-gray-500">
+                    {formatHourLabel(hour, activeLocale)}
                   </span>
                 </div>
               ))}
@@ -1046,7 +1062,7 @@ export const CalendarWeeklyGrid: React.FC<CalendarWeeklyGridProps> = ({
               style={{ top: `${liveTimeTopPx}px` }}
               className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
             >
-              <span className="absolute -start-9 w-9 -translate-y-1/2 rounded bg-blue-50 px-0.5 py-0.5 text-center text-[11px] font-bold text-brand-500 shadow-xs dark:bg-blue-950/70 md:-start-20 md:w-16">
+              <span className="absolute -start-9 w-9 -translate-y-1/2 rounded bg-blue-50 px-0.5 py-0.5 text-center text-[11px] font-bold leading-tight text-brand-500 shadow-xs dark:bg-blue-950/70 dark:text-brand-400 md:-start-20 md:w-16">
                 {formattedLiveTime}
               </span>
               <div className="size-2.5 shrink-0 rounded-full bg-brand-500 shadow-xs -ms-1.5" />
@@ -1131,6 +1147,7 @@ export const CalendarWeeklyGrid: React.FC<CalendarWeeklyGridProps> = ({
                           onSelect={selectDisplayed}
                           tooltipLines={buildTooltipLines(item.appt)}
                           showPatient={staffMode}
+                          locale={activeLocale}
                         />
                       </div>
                     );
@@ -1227,7 +1244,7 @@ export const CalendarWeeklyGrid: React.FC<CalendarWeeklyGridProps> = ({
                           {docName}
                         </span>
                         <span className="block text-[11px] leading-snug text-gray-500 dark:text-gray-400">
-                          {formatTimeRange(appt)}
+                          {formatTimeRange(appt, activeLocale)}
                         </span>
                       </span>
                     </button>

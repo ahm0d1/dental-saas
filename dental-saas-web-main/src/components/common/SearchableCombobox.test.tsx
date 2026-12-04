@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SearchableCombobox } from "@/components/common/SearchableCombobox";
 
@@ -58,6 +58,41 @@ describe("SearchableCombobox", () => {
     await user.click(combo);
     await user.keyboard("{ArrowDown}{Enter}");
     expect(onChange).toHaveBeenCalledWith("a", options[0]);
+  });
+
+  it("restores the selected label on Escape and leaves the panel open", async () => {
+    const user = userEvent.setup();
+    const onPanelKey = vi.fn();
+    document.addEventListener("keydown", onPanelKey);
+    renderCombobox({ value: "a" });
+
+    const combo = screen.getByRole("combobox", { name: /Pick item/i });
+    await user.click(combo);
+    await user.clear(combo);
+    await user.type(combo, "Brav");
+    expect(combo).toHaveValue("Brav");
+
+    await user.keyboard("{Escape}");
+    expect(combo).toHaveValue("Alpha Service");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    const escapeReachedPanel = onPanelKey.mock.calls.some((call) => call[0]?.key === "Escape");
+    expect(escapeReachedPanel).toBe(false);
+    document.removeEventListener("keydown", onPanelKey);
+  });
+
+  it("closes on an outside press and stays open on a press inside the list", async () => {
+    const user = userEvent.setup();
+    const { container } = renderCombobox();
+    await user.click(screen.getByRole("combobox", { name: /Pick item/i }));
+
+    const list = screen.getByRole("listbox", { name: "Pick item" });
+    expect(container.contains(list)).toBe(false);
+
+    fireEvent.pointerDown(list);
+    expect(screen.getByRole("listbox", { name: "Pick item" })).toBeInTheDocument();
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
   it("closes on Escape", async () => {

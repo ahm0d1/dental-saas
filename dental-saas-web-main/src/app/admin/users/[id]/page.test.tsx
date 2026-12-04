@@ -25,6 +25,7 @@ vi.mock("@/features/platform-admin/api", () => ({
   platformApi: {
     user: vi.fn(),
     restoreMembership: vi.fn(),
+    addClinicMember: vi.fn(),
   },
   PlatformApiError: class PlatformApiError extends Error {
     status: number;
@@ -118,5 +119,37 @@ describe("revoked membership restore", () => {
 
     await waitFor(() => expect(platformApi.restoreMembership).toHaveBeenCalledWith("mem-revoked"));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Restore" })).not.toBeInTheDocument());
+  });
+});
+
+describe("add a clinic role", () => {
+  it("adds the role in the user's home clinic without a clinic search", async () => {
+    const home = membership("1", "North Clinic", true);
+    vi.mocked(platformApi.user).mockResolvedValue(user([home]));
+    vi.mocked(platformApi.addClinicMember).mockResolvedValue(home);
+
+    renderPage();
+
+    expect(await screen.findByText("Add owner, doctor, or receptionist in this user's clinic. A doctor who works in another clinic needs a separate account there.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Search clinic")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Select a clinic")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add role" }));
+
+    await waitFor(() => expect(platformApi.addClinicMember).toHaveBeenCalledWith("clinic-1", { user_id: "user-1", role: "doctor" }));
+  });
+
+  it("hides the form for a user without a home clinic", async () => {
+    vi.mocked(platformApi.user).mockResolvedValue({ ...user([]), primary_clinic_id: null });
+
+    renderPage();
+
+    expect(await screen.findByText("This user has no home clinic.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add role" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the new wording in both dictionaries", () => {
+    expect(ar.platformAdmin.noHomeClinic).toBe("هذا المستخدم ليس له عيادة أساسية.");
+    expect(ar.platformAdmin.roleAdded).toBe("أُضيف الدور.");
   });
 });

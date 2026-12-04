@@ -9,9 +9,11 @@ use App\Http\Requests\V1\Inventory\StoreInventoryItemRequest;
 use App\Http\Requests\V1\Inventory\UpdateInventoryItemRequest;
 use App\Http\Resources\V1\InventoryItemResource;
 use App\Models\InventoryItem;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class InventoryItemController extends Controller
@@ -70,9 +72,9 @@ class InventoryItemController extends Controller
         $perPage = max(1, min((int) $request->input('per_page', 15), 100));
 
         if ($expiry !== null) {
-            $items = $query->orderBy('expiry_date')->paginate($perPage);
+            $items = $query->orderBy('expiry_date')->orderBy('id')->paginate($perPage);
         } else {
-            $items = $query->latest()->paginate($perPage);
+            $items = $query->latest()->orderByDesc('id')->paginate($perPage);
         }
 
         return $this->paginatedResponse(
@@ -84,7 +86,13 @@ class InventoryItemController extends Controller
     public function store(StoreInventoryItemRequest $request): JsonResponse
     {
         // authorize() handled inside StoreInventoryItemRequest
-        $item = InventoryItem::create($request->validated());
+        try {
+            // Own transaction (a savepoint inside an outer one), so a failed insert leaves the connection usable.
+            $item = DB::transaction(fn () => InventoryItem::create($request->validated()));
+        } catch (UniqueConstraintViolationException) {
+            // Two requests with the same name can both pass validation; the unique index decides.
+            return $this->nameTakenResponse();
+        }
 
         return $this->successResponse(
             new InventoryItemResource($item),
@@ -106,7 +114,11 @@ class InventoryItemController extends Controller
     public function update(UpdateInventoryItemRequest $request, InventoryItem $inventoryItem): JsonResponse
     {
         // authorize() handled inside UpdateInventoryItemRequest
-        $inventoryItem->update($request->validated());
+        try {
+            DB::transaction(fn () => $inventoryItem->update($request->validated()));
+        } catch (UniqueConstraintViolationException) {
+            return $this->nameTakenResponse();
+        }
 
         return $this->successResponse(
             new InventoryItemResource($inventoryItem),
@@ -133,5 +145,12 @@ class InventoryItemController extends Controller
             new InventoryItemResource($inventoryItem),
             'Inventory item reactivated successfully.'
         );
+    }
+
+    private function nameTakenResponse(): JsonResponse
+    {
+        return $this->errorResponse(__('inventory.name_taken'), 422, [
+            'name' => [__('inventory.name_taken')],
+        ]);
     }
 }

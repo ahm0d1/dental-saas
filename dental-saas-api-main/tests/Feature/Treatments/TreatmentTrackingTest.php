@@ -13,6 +13,7 @@ use App\Enums\FinancialStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PatientTreatmentStatus;
 use App\Enums\RefundReasonCode;
+use App\Enums\RefundType;
 use App\Enums\TreatmentScope;
 use App\Enums\TreatmentSessionStatus;
 use App\Enums\TreatmentToothStatus;
@@ -20,6 +21,7 @@ use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\AuditLog;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Patient;
 use App\Models\PatientTreatment;
 use App\Models\Tenant;
@@ -27,6 +29,7 @@ use App\Models\TreatmentTemplate;
 use App\Models\User;
 use App\Services\DefaultTreatmentTemplatesProvisioner;
 use App\Services\PatientTreatmentService;
+use App\Support\Billing\InvoiceFinancials;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -597,6 +600,48 @@ class TreatmentTrackingTest extends TestCase
         $this->assertSame(0, (int) $response->json('data.agreed_price'));
     }
 
+    public function test_a_cancelled_treatment_cannot_be_retreated_and_stays_cancelled(): void
+    {
+        $treatment = $this->createTreatment(['tooth_numbers' => ['26']]);
+        $this->patchJson("/api/v1/patient-treatments/{$treatment->id}/status", [
+            'clinical_status' => PatientTreatmentStatus::CANCELLED->value,
+            'cancellation_reason' => 'Patient declined',
+        ])->assertOk();
+
+        $this->postJson("/api/v1/patient-treatments/{$treatment->id}/retreat", [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['clinical_status']);
+
+        $this->assertSame(PatientTreatmentStatus::CANCELLED, $treatment->fresh()->clinical_status);
+        $this->assertSame(1, PatientTreatment::query()->where('patient_id', $treatment->patient_id)->count());
+    }
+
+    public function test_retreat_refuses_a_receptionist_or_an_inactive_doctor_as_dentist(): void
+    {
+        $treatment = $this->createTreatment(['tooth_numbers' => ['26']]);
+        $receptionist = User::factory()->create(['tenant_id' => $this->tenant->id, 'role' => UserRole::RECEPTIONIST]);
+        $inactiveDoctor = User::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'role' => UserRole::DOCTOR,
+            'is_active' => false,
+        ]);
+
+        foreach ([$receptionist, $inactiveDoctor] as $dentist) {
+            $this->postJson("/api/v1/patient-treatments/{$treatment->id}/retreat", ['dentist_id' => $dentist->id])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['dentist_id']);
+        }
+
+        // Nothing changed: the original keeps its status and no retreatment row exists.
+        $this->assertSame(PatientTreatmentStatus::PLANNED, $treatment->fresh()->clinical_status);
+        $this->assertSame(1, PatientTreatment::query()->where('patient_id', $treatment->patient_id)->count());
+
+        $doctor = User::factory()->create(['tenant_id' => $this->tenant->id, 'role' => UserRole::DOCTOR]);
+        $this->postJson("/api/v1/patient-treatments/{$treatment->id}/retreat", ['dentist_id' => $doctor->id])
+            ->assertCreated()
+            ->assertJsonPath('data.dentist_id', $doctor->id);
+    }
+
     public function test_retreat_without_agreed_price_uses_parent_unit_price_not_raised_catalog_default(): void
     {
         $treatment = $this->createTreatment(['agreed_price' => 120]);
@@ -746,6 +791,44 @@ class TreatmentTrackingTest extends TestCase
         $this->assertEquals(200, (float) $treatment->fresh()->teeth()->first()->price);
     }
 
+    public function test_skipping_every_tooth_after_a_full_refund_brings_the_invoice_total_to_zero(): void
+    {
+        $treatment = $this->createTreatment(['agreed_price' => 100, 'tooth_numbers' => ['16']]);
+        $invoiceId = $this->payAndFullyRefund($treatment);
+
+        // Work starts, then every tooth is skipped: the treatment cancels itself.
+        $this->patchJson("/api/v1/patient-treatments/{$treatment->id}/teeth", [
+            'teeth' => [['tooth_number' => '16', 'status' => TreatmentToothStatus::IN_PROGRESS->value]],
+        ])->assertOk();
+        $this->patchJson("/api/v1/patient-treatments/{$treatment->id}/teeth", [
+            'teeth' => [['tooth_number' => '16', 'status' => TreatmentToothStatus::SKIPPED->value]],
+        ])->assertOk();
+
+        $this->assertTrue($treatment->fresh()->auto_cancelled);
+        $this->assertRefundedInvoiceTotal($invoiceId, '0.00');
+
+        // Reopening the tooth revives the treatment, and its line counts again.
+        $this->patchJson("/api/v1/patient-treatments/{$treatment->id}/teeth", [
+            'teeth' => [['tooth_number' => '16', 'status' => TreatmentToothStatus::IN_PROGRESS->value]],
+        ])->assertOk();
+
+        $this->assertSame(PatientTreatmentStatus::IN_PROGRESS, $treatment->fresh()->clinical_status);
+        $this->assertRefundedInvoiceTotal($invoiceId, '100.00');
+    }
+
+    public function test_cancelling_a_treatment_after_a_full_refund_brings_the_invoice_total_to_zero(): void
+    {
+        $treatment = $this->createTreatment(['agreed_price' => 100, 'tooth_numbers' => ['16']]);
+        $invoiceId = $this->payAndFullyRefund($treatment);
+
+        $this->patchJson("/api/v1/patient-treatments/{$treatment->id}/status", [
+            'clinical_status' => PatientTreatmentStatus::CANCELLED->value,
+            'cancellation_reason' => 'Patient declined',
+        ])->assertOk();
+
+        $this->assertRefundedInvoiceTotal($invoiceId, '0.00');
+    }
+
     public function test_payment_updates_financial_status_without_changing_clinical_status(): void
     {
         $treatment = $this->createTreatment(['agreed_price' => 100]);
@@ -761,6 +844,30 @@ class TreatmentTrackingTest extends TestCase
         $this->assertSame(PatientTreatmentStatus::PLANNED, $treatment->clinical_status);
         $this->assertSame(FinancialStatus::PAID, $treatment->financial_status);
         $this->assertSame(ConsentStatus::NOT_REQUIRED, $treatment->consent_status);
+    }
+
+    public function test_invoice_summary_leaves_out_a_voided_line(): void
+    {
+        $treatment = $this->createTreatment(['agreed_price' => 250, 'tooth_numbers' => ['16']]);
+        $this->patchJson("/api/v1/patient-treatments/{$treatment->id}/teeth", [
+            'teeth' => [['tooth_number' => '16', 'status' => TreatmentToothStatus::DONE->value]],
+        ])->assertOk();
+
+        $summary = $this->getJson("/api/v1/patient-treatments/{$treatment->id}/invoice-summary")->assertOk();
+        $this->assertSame(250, (int) $summary->json('data.total_billed'));
+        $this->assertSame(250, (int) $summary->json('data.outstanding'));
+        $invoiceId = $summary->json('data.invoice_id');
+
+        $item = InvoiceItem::query()->where('patient_treatment_id', $treatment->id)->firstOrFail();
+        $this->postJson("/api/v1/invoice-items/{$item->id}/void", ['reason' => 'Clinical failure'])->assertOk();
+
+        $this->getJson("/api/v1/patient-treatments/{$treatment->id}/invoice-summary")
+            ->assertOk()
+            ->assertJsonPath('data.total_billed', 0)
+            ->assertJsonPath('data.outstanding', 0)
+            ->assertJsonPath('data.has_open_invoice', false)
+            // The invoice that held the line is still reachable from the treatment.
+            ->assertJsonPath('data.invoice_id', $invoiceId);
     }
 
     public function test_whole_mouth_treatment_is_created_without_teeth_and_bills_the_agreed_price(): void
@@ -972,6 +1079,91 @@ class TreatmentTrackingTest extends TestCase
 
         $this->assertSame(TreatmentScope::FULL_MOUTH, $templates['cleaning']->scope);
         $this->assertSame('Cleaning', $templates['cleaning']->name_en);
+    }
+
+    public function test_primary_teeth_are_stored_and_returned_on_the_odontogram(): void
+    {
+        $treatment = $this->createTreatment(['tooth_numbers' => ['54', '85']]);
+
+        $stored = $treatment->teeth()->orderBy('tooth_number')->pluck('tooth_number')->all();
+        $this->assertSame(['54', '85'], $stored);
+
+        $this->getJson("/api/v1/patients/{$treatment->patient_id}/odontogram")
+            ->assertOk()
+            ->assertJsonPath('data.teeth.54.state', 'planned')
+            ->assertJsonPath('data.teeth.85.state', 'planned');
+    }
+
+    public function test_primary_and_permanent_teeth_can_share_one_treatment(): void
+    {
+        $treatment = $this->createTreatment(['tooth_numbers' => ['85', '46']]);
+
+        $stored = $treatment->teeth()->orderBy('tooth_number')->pluck('tooth_number')->all();
+        $this->assertSame(['46', '85'], $stored);
+    }
+
+    public function test_session_create_and_update_accept_a_primary_tooth_on_the_treatment(): void
+    {
+        $treatment = $this->createTreatment(['tooth_numbers' => ['54', '85']]);
+
+        $sessionId = $this->postJson("/api/v1/patient-treatments/{$treatment->id}/sessions", [
+            'status' => 'scheduled',
+            'tooth_numbers' => ['54'],
+        ])->assertCreated()->json('data.session.id');
+
+        $this->patchJson("/api/v1/treatment-sessions/{$sessionId}", [
+            'tooth_numbers' => ['85'],
+        ])->assertOk()
+            ->assertJsonPath('data.session.tooth_numbers', ['85']);
+    }
+
+    public function test_tooth_numbers_outside_permanent_and_primary_sets_are_rejected(): void
+    {
+        $template = $this->createTemplate();
+        $patient = Patient::factory()->create(['tenant_id' => $this->tenant->id]);
+
+        foreach (['56', '86', '19', '49', '90', '09', '5', '545'] as $number) {
+            $this->postJson('/api/v1/patient-treatments', [
+                'patient_id' => $patient->id,
+                'treatment_template_id' => $template->id,
+                'tooth_numbers' => [$number],
+            ])->assertUnprocessable();
+        }
+    }
+
+    /**
+     * Pays the treatment's invoice in cash and refunds it with a full refund, which closes it as refunded.
+     */
+    private function payAndFullyRefund(PatientTreatment $treatment): string
+    {
+        $invoiceId = (string) $treatment->invoiceItems()->firstOrFail()->invoice_id;
+
+        $this->postJson("/api/v1/invoices/{$invoiceId}/payments", [
+            'amount' => 100,
+            'method' => 'cash',
+        ])->assertCreated();
+
+        $this->postJson("/api/v1/invoices/{$invoiceId}/refunds", [
+            'reason_code' => RefundReasonCode::DUPLICATE_PAYMENT->value,
+            'type' => RefundType::FULL->value,
+        ])->assertCreated();
+
+        $this->assertSame(InvoiceStatus::REFUNDED, Invoice::query()->findOrFail($invoiceId)->status);
+
+        return $invoiceId;
+    }
+
+    /**
+     * The invoice stays refunded, its total follows its billable lines, and nothing is owed either way.
+     */
+    private function assertRefundedInvoiceTotal(string $invoiceId, string $expectedTotal): void
+    {
+        $invoice = Invoice::query()->findOrFail($invoiceId);
+
+        $this->assertSame(InvoiceStatus::REFUNDED, $invoice->status);
+        $this->assertSame($expectedTotal, (string) $invoice->total_amount);
+        $this->assertSame(0.0, InvoiceFinancials::remainingAmount($invoice));
+        $this->assertSame(0.0, InvoiceFinancials::refundDue($invoice));
     }
 
     /**

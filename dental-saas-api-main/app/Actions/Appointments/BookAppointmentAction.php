@@ -53,7 +53,9 @@ class BookAppointmentAction
 
         $tenantId = (string) $actor->tenant_id;
 
-        $appointment = DB::transaction(function () use ($data, $tenantId): Appointment {
+        // The treatment links are part of the booking: a link that fails (a
+        // treatment of another patient) must not leave the appointment saved.
+        $appointment = DB::transaction(function () use ($data, $tenantId, $treatmentIds, $actor): Appointment {
             $this->availability->assertAvailableAfterLock(
                 tenantId: $tenantId,
                 doctorId: (string) $data['doctor_id'],
@@ -62,24 +64,28 @@ class BookAppointmentAction
                 durationMinutes: (int) $data['duration_minutes'],
             );
 
-            return Appointment::create($data);
-        });
+            $appointment = Appointment::create($data);
 
-        if ($treatmentIds !== []) {
-            $this->patientTreatmentService->attachTreatmentsToAppointment(
-                $appointment->id,
-                $treatmentIds,
-                (string) $appointment->doctor_id,
-                $appointment->scheduled_at->toDateTimeString(),
-                (string) $actor->id,
-            );
-        }
+            if ($treatmentIds !== []) {
+                $this->patientTreatmentService->attachTreatmentsToAppointment(
+                    $appointment->id,
+                    $treatmentIds,
+                    (string) $appointment->doctor_id,
+                    $appointment->scheduled_at->toDateTimeString(),
+                    (string) $actor->id,
+                );
+            }
+
+            return $appointment;
+        }, 3);
 
         $appointment->load([
             'patient',
             'doctor',
             'service:id,name_ar,name_en,category',
             'treatmentSessions.treatment.template',
+            // total_price sums the teeth: load them here, not once per treatment.
+            'treatmentSessions.treatment.teeth',
         ]);
 
         // Reception and waitlist bookings both get the 24-hour reminder. After commit,

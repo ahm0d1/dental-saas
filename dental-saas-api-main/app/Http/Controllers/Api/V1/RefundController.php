@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\RefundReasonCode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\V1\Refund\StoreRefundRequest;
 use App\Http\Resources\V1\RefundResource;
@@ -11,6 +12,7 @@ use App\Services\RefundService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class RefundController extends Controller
 {
@@ -21,6 +23,19 @@ class RefundController extends Controller
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Refund::class);
+
+        // A malformed id or date reached Postgres and came back as a 500.
+        $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'refunded_by' => ['nullable', 'uuid'],
+            'patient_id' => ['nullable', 'uuid'],
+            'method' => ['nullable', 'string', 'max:50'],
+            'reason_code' => ['nullable', Rule::enum(RefundReasonCode::class)],
+            'search' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer', 'min:1'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
 
         $perPage = (int) $request->query('per_page', 15);
         $perPage = min(max($perPage, 1), 50);

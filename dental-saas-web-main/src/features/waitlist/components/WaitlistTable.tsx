@@ -78,7 +78,7 @@ export function WaitlistTable({
     {
       header: t("waitlist.period", "Preferred time"),
       cell: (entry) =>
-        entry.time_from ? <span dir="ltr">{waitlistTimeLabel(entry, t)}</span> : waitlistTimeLabel(entry, t),
+        entry.time_from ? <span dir="ltr">{waitlistTimeLabel(entry, locale, t)}</span> : waitlistTimeLabel(entry, locale, t),
     },
     {
       header: t("waitlist.preferredDoctor", "Preferred doctor"),

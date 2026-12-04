@@ -17,6 +17,7 @@ import {
 } from "../types";
 import { useCashOutCheck } from "../hooks/useCashOutCheck";
 import { AmountInput } from "./AmountInput";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 const NOTES_MAX = 500;
 
@@ -29,7 +30,7 @@ interface CashMovementFormModalProps {
 export function CashMovementFormModal({ isOpen, onClose, onSubmit }: CashMovementFormModalProps) {
   const { t } = useLocale();
   const canWithdraw = useCan("cashMovement:withdraw");
-  const confirmCashOut = useCashOutCheck(isOpen);
+  const { check: confirmCashOut, dialog: cashOutDialog } = useCashOutCheck(isOpen);
   const movementTypes = canWithdraw
     ? CASH_MOVEMENT_TYPES
     : CASH_MOVEMENT_TYPES.filter((option) => option === "cash_in");
@@ -94,7 +95,7 @@ export function CashMovementFormModal({ isOpen, onClose, onSubmit }: CashMovemen
       setFieldErrors(nextErrors);
       return;
     }
-    if (type !== "cash_in" && !confirmCashOut(formatPiasters(piasters))) return;
+    if (type !== "cash_in" && !(await confirmCashOut(formatPiasters(piasters)))) return;
 
     setIsSubmitting(true);
     try {
@@ -126,19 +127,16 @@ export function CashMovementFormModal({ isOpen, onClose, onSubmit }: CashMovemen
       <form onSubmit={handleSubmit} className="space-y-4">
         {generalError && <FormErrorAlert message={generalError} />}
         <FormField label={t("treasury.movementType", "Movement type")} required error={fieldErrors.type?.[0]}>
-          <select
+          <SelectMenu
             aria-label={t("treasury.movementType", "Movement type")}
             value={type}
-            onChange={(event) => setType(event.target.value as CashMovementType)}
+            onChange={(next) => setType(next as CashMovementType)}
             disabled={isSubmitting}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-gray-900 dark:bg-gray-800 dark:border-gray-700 dark:text-white"
-          >
-            {movementTypes.map((option) => (
-              <option key={option} value={option}>
-                {t(`treasury.movementTypes.${option}`, option)}
-              </option>
-            ))}
-          </select>
+            options={movementTypes.map((option) => ({
+              value: option,
+              label: t(`treasury.movementTypes.${option}`, option),
+            }))}
+          />
         </FormField>
         <FormField label={t("treasury.amount", "Amount")} required error={fieldErrors.amount?.[0]}>
           <AmountInput
@@ -181,6 +179,7 @@ export function CashMovementFormModal({ isOpen, onClose, onSubmit }: CashMovemen
           </button>
         </div>
       </form>
+      {cashOutDialog}
     </Modal>
   );
 }

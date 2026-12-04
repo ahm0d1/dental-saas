@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormField } from "@/components/common/FormField";
 import { FormErrorAlert } from "@/components/common/FormErrorAlert";
@@ -30,6 +30,11 @@ interface ServiceSelectProps {
   /** Render the quick-add button in the label row instead of below the field. */
   quickAddInLabel?: boolean;
   disabled?: boolean;
+  /**
+   * Pre-select the clinic's booking default service while the value is empty (new bookings only).
+   * Stops after the user clears the field, until this turns false again (e.g. the form closes).
+   */
+  autoSelectDefault?: boolean;
 }
 
 export const ServiceSelect: React.FC<ServiceSelectProps> = ({
@@ -41,6 +46,7 @@ export const ServiceSelect: React.FC<ServiceSelectProps> = ({
   enableQuickAdd = false,
   quickAddInLabel = false,
   disabled = false,
+  autoSelectDefault = false,
 }) => {
   const { t, locale, formatCurrency } = useLocale();
   const { toast } = useToast();
@@ -62,6 +68,20 @@ export const ServiceSelect: React.FC<ServiceSelectProps> = ({
   });
 
   const services = listQuery.data ?? [];
+  const defaultService = autoSelectDefault ? services.find((service) => service.is_booking_default) : undefined;
+  const userClearedRef = useRef(false);
+
+  useEffect(() => {
+    if (!autoSelectDefault) {
+      userClearedRef.current = false;
+      return;
+    }
+    if (value === "" && defaultService && !userClearedRef.current) {
+      onChange(defaultService.id, defaultService);
+    }
+    // onChange is a new function on every parent render; the select only reacts to value and default changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSelectDefault, value, defaultService]);
 
   const groupedLabel = useMemo(
     () => (kind === "visit" ? t("appointments.visitService", "Visit service") : t("patientProfile.service", "Service")),
@@ -153,7 +173,10 @@ export const ServiceSelect: React.FC<ServiceSelectProps> = ({
       >
         <SearchableCombobox<TreatmentTemplate>
           value={value}
-          onChange={(id, service) => onChange(id, service)}
+          onChange={(id, service) => {
+            if (id === "") userClearedRef.current = true;
+            onChange(id, service);
+          }}
           options={services}
           getOptionValue={(service) => service.id}
           getOptionLabel={serviceLabel}

@@ -79,11 +79,11 @@ describe("TreasuryEarlierClosings", () => {
     expect(difference).toHaveTextContent(/50\.00/);
     expect(screen.getByText("Closed by Mona")).toBeInTheDocument();
     expect(screen.getByText("Closed automatically")).toBeInTheDocument();
-    expect(screen.getByText("Counted by Mona at 18:05")).toBeInTheDocument();
+    expect(screen.getByText("Counted by Mona at 06:05 PM")).toBeInTheDocument();
     expect(screen.getByText(/Short 50/)).toBeInTheDocument();
-    expect(screen.getByText("Reviewed by Nada at 18:10")).toBeInTheDocument();
+    expect(screen.getByText("Reviewed by Nada at 06:10 PM")).toBeInTheDocument();
     expect(screen.getByText("Accepted")).toBeInTheDocument();
-    expect(screen.getByText("Reopened by Mona at 19:00")).toBeInTheDocument();
-    expect(screen.getByText("Reopened by Unknown at 15:00")).toBeInTheDocument();
+    expect(screen.getByText("Reopened by Mona at 07:00 PM")).toBeInTheDocument();
+    expect(screen.getByText("Reopened by Unknown at 03:00 PM")).toBeInTheDocument();
   });
 });

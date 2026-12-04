@@ -152,7 +152,7 @@ describe("subscription panel", () => {
     expect(await screen.findByText("Gold yearly")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit subscription" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Plan")).toHaveValue("Gold yearly");
+    expect(within(dialog).getByLabelText("Plan")).toHaveTextContent("Gold yearly");
     fireEvent.change(within(dialog).getByLabelText("End date"), { target: { value: shift(50) } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save subscription" }));
 

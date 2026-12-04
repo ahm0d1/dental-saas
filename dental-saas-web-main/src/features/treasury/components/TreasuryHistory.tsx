@@ -14,6 +14,8 @@ import { useCountTreasuryDay, useReopenTreasuryDay } from "../hooks/useTreasuryM
 import { CountTreasuryDayPayload, TreasuryHistoryDay, TreasuryStatus } from "../types";
 import { RecordCountModal } from "./RecordCountModal";
 import { TreasuryHistoryTotals } from "./TreasuryHistoryTotals";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { DateInput } from "@/components/form/DateInput";
 
 interface TreasuryHistoryProps {
   status: TreasuryStatus;
@@ -24,6 +26,7 @@ interface TreasuryHistoryProps {
 
 export function TreasuryHistory({ status, canReopen, canClose, onOpenDay }: TreasuryHistoryProps) {
   const { t, locale, formatCurrency } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const [month, setMonth] = useState(defaultMonth(status.today));
   const [from, setFrom] = useState("");
@@ -49,9 +52,12 @@ export function TreasuryHistory({ status, canReopen, canClose, onOpenDay }: Trea
   }
 
   async function handleReopen(date: string) {
-    if (!window.confirm(t("treasury.confirmReopen", "Reopen this day? It stays open until it is closed again."))) {
-      return;
-    }
+    const ok = await confirm({
+      title: t("treasury.confirmReopen", "Reopen this day? It stays open until it is closed again."),
+      confirmLabel: t("treasury.reopen", "Reopen"),
+      tone: "primary",
+    });
+    if (!ok) return;
     try {
       await reopenDay.mutateAsync(date);
       toast.success(t("treasury.reopened", "Day reopened."));
@@ -178,17 +184,18 @@ export function TreasuryHistory({ status, canReopen, canClose, onOpenDay }: Trea
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         <label className="space-y-1 text-sm text-gray-600 dark:text-gray-300">
           <span className="block">{t("treasury.month", "Month")}</span>
-          <input
-            type="month"
+          <DateInput
+            mode="month"
             aria-label={t("treasury.month", "Month")}
             value={month}
-            onChange={(event) => {
-              if (event.target.value) setMonth(event.target.value);
+            onChange={(next) => {
+              if (next) setMonth(next);
             }}
-            className="h-9 rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+            className="h-9 w-40 rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
           />
         </label>
         <DateFilter

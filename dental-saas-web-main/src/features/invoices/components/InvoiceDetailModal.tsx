@@ -13,6 +13,7 @@ import { paymentsApi } from "@/features/payments/api/paymentsApi";
 import { InvoiceTreatmentSummary, invoiceHasTreatment } from "./InvoiceTreatmentSummary";
 import { InvoiceRefundDetails } from "@/features/refunds/components/InvoiceRefundDetails";
 import { InvoiceRefundDueAlert } from "./InvoiceRefundDueAlert";
+import { SelectMenu } from "@/components/form/SelectMenu";
 import { RefundFormModal } from "@/features/refunds/components/RefundFormModal";
 import { canRefundInvoice, invoicePaidAmount, invoiceRefundState, refundableByMethod } from "@/features/refunds/constants/refundReasons";
 import { CalenderIcon, UserIcon, DocsIcon } from "@/icons";
@@ -337,17 +338,12 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
                   <label className="block text-[11px] font-semibold text-gray-500 mb-1">
                     {t("payments.method", "Payment Method")}
                   </label>
-                  <select
+                  <SelectMenu
+                    aria-label={t("payments.method", "Payment Method")}
                     value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    className="h-10 w-full px-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900"
-                  >
-                    {methodOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => setPaymentMethod(next as PaymentMethod)}
+                    options={methodOptions.map((opt) => ({ value: opt.value, label: opt.label }))}
+                  />
                 </div>
                 {canDeduct && (
                   <>

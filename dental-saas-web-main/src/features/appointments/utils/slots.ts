@@ -138,6 +138,37 @@ export function generateSlots(
   return options;
 }
 
+/**
+ * Free slots to show for a given duration. Booking still works on the 15-minute grid;
+ * this only thins the list. In each run of consecutive free starts it shows the first
+ * start, then the next start once the previous shown one would have ended, and the last
+ * start (ends right before the next booking), so no free gap is lost.
+ * `keep` (the selected time) is always shown when free.
+ */
+export function visibleSlots(
+  slots: TimeSlotOption[],
+  durationMinutes: number,
+  keep?: string | null
+): TimeSlotOption[] {
+  const duration = Math.max(1, durationMinutes);
+  const result: TimeSlotOption[] = [];
+  let nextDue: number | null = null;
+
+  slots.forEach((slot, i) => {
+    if (slot.disabled) {
+      nextDue = null;
+      return;
+    }
+    const start = parseTimeToMinutes(slot.value);
+    const onChain = nextDue === null || start >= nextDue;
+    if (onChain) nextDue = start + duration;
+    const lastOfRun = i === slots.length - 1 || slots[i + 1].disabled;
+    if (onChain || lastOfRun || slot.value === keep) result.push(slot);
+  });
+
+  return result;
+}
+
 export function firstAvailableSlotValue(slots: TimeSlotOption[]): string | null {
   const free = slots.find((s) => !s.disabled);
   return free?.value ?? null;

@@ -11,6 +11,7 @@ import { Invoice, InvoiceListItem, Payment, PaymentMethod, entryPaymentMethods }
 import { CreatePaymentPayload, paymentsApi } from "../api/paymentsApi";
 import { MoneyAmountInput } from "./MoneyAmountInput";
 import { snapMoneyAmount } from "../utils/moneyInput";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 interface PaymentFormModalProps {
   isOpen: boolean;
@@ -249,18 +250,12 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
           required
           error={fieldErrors.method}
         >
-          <select
+          <SelectMenu
             aria-label={t("payments.method", "Payment Method")}
             value={method}
-            onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-            className="w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden"
-          >
-            {methodOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setMethod(next as PaymentMethod)}
+            options={methodOptions.map((opt) => ({ value: opt.value, label: opt.label }))}
+          />
         </FormField>
 
         {/* Notes */}

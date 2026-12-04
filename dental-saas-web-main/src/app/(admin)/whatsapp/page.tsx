@@ -159,10 +159,10 @@ export default function ClinicWhatsappPage() {
       </div>
 
       {loading ? <p className="text-sm text-gray-500">{t("common.loading", "Loading...")}</p> : null}
-      {error ? <p className="rounded-xl bg-error-50 px-3 py-2 text-sm text-error-600">{error}</p> : null}
+      {error ? <p className="rounded-xl bg-error-50 px-3 py-2 text-sm text-error-600 dark:bg-error-500/10 dark:text-error-400">{error}</p> : null}
 
       {data && !data.configured ? (
-        <p className="rounded-xl border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-700">
+        <p className="rounded-xl border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-700 dark:border-warning-500/30 dark:bg-warning-500/10 dark:text-warning-400">
           {t("clinicWhatsapp.notConfigured", "WhatsApp is not configured on the server yet, so this clinic cannot connect a number.")}
         </p>
       ) : null}
@@ -185,7 +185,7 @@ export default function ClinicWhatsappPage() {
               </p>
             ) : null}
             {account?.last_error ? (
-              <p className="mt-2 text-sm text-error-600">
+              <p className="mt-2 text-sm text-error-600 dark:text-error-400">
                 {t("clinicWhatsapp.connectionProblem", "Could not reach WhatsApp. Try Reconnect or Refresh status.")}
               </p>
             ) : null}

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './legacy-colors.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -133,6 +134,7 @@
   --color-gray-600: #525c6e;
   --color-gray-700: #3f4858;
   --color-gray-800: #24324a;
+  --color-gray-850: #1f2a3d;
   --color-gray-900: #1a2230;
   --color-gray-950: #121820;
   --color-gray-dark: #1a2230;
@@ -262,6 +264,84 @@
   }
 }
 
+/* Native controls (select dropdown, date/time picker, scrollbars) follow dark mode. */
+.dark {
+  color-scheme: dark;
+}
+
+/*
+  Thin scrollbars everywhere, matching custom-scrollbar, instead of the browser's wide
+  ones with arrow buttons (modals, popup lists, side panels, the page).
+  Chrome, Edge and Safari use ::-webkit-scrollbar. Firefox has no ::-webkit-scrollbar and
+  gets the standard properties; they are kept out of Chrome on purpose, because there they
+  would switch the ::-webkit-scrollbar styles off.
+  In the base layer, so no-scrollbar and custom-scrollbar still win where they are used.
+*/
+@layer base {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: var(--color-gray-200);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-gray-300);
+  }
+  .dark::-webkit-scrollbar-thumb,
+  .dark ::-webkit-scrollbar-thumb {
+    background-color: #6d82b5;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+    }
+    :root {
+      scrollbar-color: var(--color-gray-200) transparent;
+    }
+    .dark {
+      scrollbar-color: #6d82b5 transparent;
+    }
+  }
+}
+
+/*
+  Same arrow on every plain <select> instead of the browser one.
+  Unlayered so the end padding beats px-* utilities and the text never runs under the arrow.
+  Selects that already use appearance-none draw their own arrow, so they are left alone.
+*/
+select:not([multiple]):not([size]):not(.appearance-none) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23718096' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  background-size: 1rem 1rem;
+  padding-inline-end: 2rem;
+}
+[dir="rtl"] select:not([multiple]):not([size]):not(.appearance-none) {
+  background-position: left 0.625rem center;
+}
+.dark select:not([multiple]):not([size]):not(.appearance-none) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%239aa5b5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* No browser spinner arrows on number fields; typing and arrow keys still work. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Unlayered so this beats the Outfit class next/font puts on body. English stays on that class. */
 html[lang="ar"] body,
 html[dir="rtl"] body,
@@ -369,13 +449,13 @@ html[lang="ar"] .capitalize {
   .menu-item::before,
   .sidebar-active-indicator-fill::before {
     bottom: calc(100% - 1px);
-    background-image: radial-gradient(circle at 0 0, rgb(from var(--sidebar-tab) r g b / 0) 1rem, var(--sidebar-tab) 1rem);
+    background-image: radial-gradient(circle at 0 0, transparent 1rem, var(--sidebar-tab) 1rem);
   }
 
   .menu-item::after,
   .sidebar-active-indicator-fill::after {
     top: calc(100% - 1px);
-    background-image: radial-gradient(circle at 0 100%, rgb(from var(--sidebar-tab) r g b / 0) 1rem, var(--sidebar-tab) 1rem);
+    background-image: radial-gradient(circle at 0 100%, transparent 1rem, var(--sidebar-tab) 1rem);
   }
 
   .menu-item-active::before,
@@ -387,12 +467,12 @@ html[lang="ar"] .capitalize {
 
   [dir="rtl"] .menu-item::before,
   [dir="rtl"] .sidebar-active-indicator-fill::before {
-    background-image: radial-gradient(circle at 100% 0, rgb(from var(--sidebar-tab) r g b / 0) 1rem, var(--sidebar-tab) 1rem);
+    background-image: radial-gradient(circle at 100% 0, transparent 1rem, var(--sidebar-tab) 1rem);
   }
 
   [dir="rtl"] .menu-item::after,
   [dir="rtl"] .sidebar-active-indicator-fill::after {
-    background-image: radial-gradient(circle at 100% 100%, rgb(from var(--sidebar-tab) r g b / 0) 1rem, var(--sidebar-tab) 1rem);
+    background-image: radial-gradient(circle at 100% 100%, transparent 1rem, var(--sidebar-tab) 1rem);
   }
 
   .sidebar-nav[data-indicator="on"] .menu-item::before,
@@ -520,16 +600,6 @@ html[lang="ar"] .capitalize {
 
 
 
-@layer utilities {
-  /* For Remove Date Icon */
-  input[type="date"]::-webkit-inner-spin-button,
-  input[type="time"]::-webkit-inner-spin-button,
-  input[type="date"]::-webkit-calendar-picker-indicator,
-  input[type="time"]::-webkit-calendar-picker-indicator {
-    display: none;
-    -webkit-appearance: none;
-  }
-}
 
 /* third-party libraries CSS */
 .apexcharts-legend-text {
@@ -575,6 +645,38 @@ html[lang="ar"] .capitalize {
 
 .flatpickr-calendar.open {
   z-index: 100020 !important;
+}
+
+/* Month picker (flatpickr monthSelect plugin), used by DateInput mode="month". */
+.flatpickr-calendar.flatpickr-monthSelect-theme-light {
+  @apply !w-72;
+}
+.flatpickr-monthSelect-theme-light .flatpickr-innerContainer,
+.flatpickr-monthSelect-theme-light .flatpickr-rContainer {
+  @apply !w-full;
+}
+.flatpickr-monthSelect-months {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  width: 100%;
+}
+.flatpickr-monthSelect-month {
+  @apply !m-0 !w-auto !rounded-lg !text-sm !text-gray-700 dark:!text-gray-300;
+}
+.flatpickr-monthSelect-month:hover,
+.flatpickr-monthSelect-month:focus {
+  @apply !border-transparent !bg-gray-100 dark:!bg-white/5;
+}
+.flatpickr-monthSelect-month.today {
+  @apply !border-brand-200 dark:!border-brand-500/40;
+}
+.flatpickr-monthSelect-month.selected,
+.flatpickr-monthSelect-month.selected:hover {
+  @apply !border-brand-500 !bg-brand-500 !text-white;
+}
+.flatpickr-monthSelect-month.flatpickr-disabled {
+  @apply !text-gray-300 dark:!text-gray-600;
 }
 
 .flatpickr-months .flatpickr-prev-month:hover svg,
@@ -753,8 +855,18 @@ span.flatpickr-weekday,
 .appt-inline-calendar .dayContainer {
   @apply !w-full !min-w-full !max-w-full;
 }
+/*
+  Seven equal columns so every day sits under its weekday. The day circles are capped in size,
+  so flatpickr's flex-wrap fitted 12+ days on one row in wide cards and the weekdays no longer matched.
+*/
+.appt-inline-calendar .dayContainer {
+  display: grid !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  row-gap: 0.125rem;
+}
 .appt-inline-calendar .flatpickr-day {
-  @apply !h-8 !max-w-10 !rounded-full !border-transparent !text-xs;
+  @apply !h-8 !w-8 !max-w-8 !rounded-full !border-transparent !text-xs;
   line-height: 2rem !important;
 }
 .appt-inline-calendar .flatpickr-day.flatpickr-disabled,

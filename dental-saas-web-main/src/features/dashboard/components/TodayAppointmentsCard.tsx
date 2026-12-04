@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { anchoredPopupStyle, useAnchoredPopup } from "@/components/common/useAnchoredPopup";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth, useEnumLabels, useLocale } from "@/hooks";
 import { Appointment } from "@/types";
 import { doctorsApi } from "@/features/doctors/api/doctorsApi";
 import { queryKeys } from "@/lib/query/queryKeys";
 import { CalenderIcon, MoreDotIcon, PlusIcon } from "@/icons";
-import { ChangeDoctorButton } from "@/features/appointments/components/ChangeDoctorButton";
+import { CheckInDoctorPicker } from "@/features/appointments/components/CheckInDoctorPicker";
 import { PatientArrivedButton } from "@/features/appointments/components/PatientArrivedButton";
 import { canUserCheckInAppointment } from "@/features/appointments/utils/checkInDoctorUtils";
 import { useClinicHours } from "@/features/clinic/hours/useClinicHours";
@@ -114,6 +116,90 @@ function hasCustomNotes(appt: Appointment): boolean {
   );
 }
 
+function AppointmentCardMenu({
+  appointment,
+  onSuccess,
+}: {
+  appointment: Appointment;
+  onSuccess?: () => void;
+}) {
+  const { user } = useAuth();
+  const { t } = useLocale();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const canChangeDoctor =
+    appointment.status === "checked_in" && canUserCheckInAppointment(user, appointment);
+  const placement = useAnchoredPopup({
+    open,
+    triggerRef,
+    popupRef,
+    onClose: () => setOpen(false),
+    align: "end",
+    width: 160,
+    swallowOutsideClick: true,
+  });
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="rounded p-0.5 text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen((current) => !current);
+        }}
+        aria-label={t("appointments.appointmentCardMenu", "Appointment actions")}
+      >
+        <MoreDotIcon className="h-3.5 w-3.5 fill-current" />
+      </button>
+      {open && placement && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={popupRef}
+              role="menu"
+              data-anchored-popup=""
+              style={anchoredPopupStyle(placement)}
+              className="print:hidden min-w-[10rem] rounded-lg border border-gray-200 bg-white py-1 shadow-theme-sm dark:border-gray-700 dark:bg-gray-900"
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+            >
+              {canChangeDoctor && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="w-full text-start px-3 py-2 text-xs font-medium text-gray-800 hover:bg-gray-50 dark:text-gray-100 dark:hover:bg-gray-800"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setOpen(false);
+                    setPickerOpen(true);
+                  }}
+                >
+                  {t("appointments.changeDoctor", "Change doctor")}
+                </button>
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
+      <CheckInDoctorPicker
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        appointment={appointment}
+        mode="reassign"
+        anchorEl={triggerRef.current}
+        onSuccess={onSuccess}
+      />
+    </>
+  );
+}
+
 export const TodayAppointmentsCard: React.FC<TodayAppointmentsCardProps> = ({
   appointments,
   isLoading,
@@ -129,7 +215,6 @@ export const TodayAppointmentsCard: React.FC<TodayAppointmentsCardProps> = ({
   const clinicClosedToday = isClosedDay(todayDate);
 
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
-  const [cardMenuAppointmentId, setCardMenuAppointmentId] = useState<string | null>(null);
 
   const { data: clinicDoctors = [] } = useQuery({
     queryKey: queryKeys.doctors.list(),
@@ -202,10 +287,10 @@ export const TodayAppointmentsCard: React.FC<TodayAppointmentsCardProps> = ({
   }, [appointments, computeVisibleHourRange, todayDate]);
 
   const formatHourLabel = (h: number) => {
-    if (h === 0 || h === 24) return "12am";
-    if (h === 12) return "12pm";
-    if (h > 12) return `${h - 12}pm`;
-    return `${h}am`;
+    const hour12 = h % 12 || 12;
+    const isPm = h >= 12 && h < 24;
+    if (locale === "ar") return `${hour12} ${isPm ? "م" : "ص"}`;
+    return `${hour12}${isPm ? "pm" : "am"}`;
   };
 
   const appointmentsByDoctor = useMemo(() => {
@@ -388,35 +473,7 @@ export const TodayAppointmentsCard: React.FC<TodayAppointmentsCardProps> = ({
               {statusLabel}
             </span>
             {appt.status === "checked_in" && canUserCheckInAppointment(user, appt) && (
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-haspopup="menu"
-                  aria-expanded={cardMenuAppointmentId === appt.id}
-                  className="rounded p-0.5 text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setCardMenuAppointmentId((id) => (id === appt.id ? null : appt.id));
-                  }}
-                  aria-label={t("appointments.appointmentCardMenu", "Appointment actions")}
-                >
-                  <MoreDotIcon className="h-3.5 w-3.5 fill-current" />
-                </button>
-                {cardMenuAppointmentId === appt.id && (
-                  <div
-                    role="menu"
-                    className="absolute end-0 top-full z-[100002] mt-1 min-w-[10rem] rounded-lg border border-gray-200 bg-white py-1 shadow-theme-sm dark:border-gray-700 dark:bg-gray-900"
-                  >
-                    <ChangeDoctorButton
-                      appointment={appt}
-                      variant="menuitem"
-                      onMenuAction={() => setCardMenuAppointmentId(null)}
-                      onSuccess={onAppointmentUpdated}
-                    />
-                  </div>
-                )}
-              </div>
+              <AppointmentCardMenu appointment={appt} onSuccess={onAppointmentUpdated} />
             )}
           </div>
         </div>
@@ -626,9 +683,7 @@ export const TodayAppointmentsCard: React.FC<TodayAppointmentsCardProps> = ({
                               width: layout.width,
                             }}
                             onClick={() => onSelectAppointment?.(layout.appt)}
-                            className={`absolute z-10 flex cursor-pointer flex-col rounded-md border px-2 py-1.5 shadow-theme-xs transition-shadow duration-150 hover:shadow-theme-sm motion-reduce:transition-none ${variant.bg} ${
-                              cardMenuAppointmentId === layout.appt.id ? "overflow-visible" : "overflow-hidden"
-                            }`}
+                            className={`absolute z-10 flex cursor-pointer flex-col overflow-hidden rounded-md border px-2 py-1.5 shadow-theme-xs transition-shadow duration-150 hover:shadow-theme-sm motion-reduce:transition-none ${variant.bg}`}
                           >
                             {renderFace(layout.appt, layout.heightPx >= 110, true)}
                           </div>

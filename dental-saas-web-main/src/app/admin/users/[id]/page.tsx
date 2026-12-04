@@ -9,8 +9,8 @@ import { clinicRoles } from "@/features/platform-admin/roles";
 import { useLocale, useToast } from "@/hooks";
 import { getEnumLabel } from "@/lib/i18n/enums";
 import { Locale } from "@/lib/i18n/formatters";
-import { ClinicSummary, MembershipRecord, PlatformUser } from "@/features/platform-admin/types";
-import { ConfirmDialog, ErrorBlock, Field, dangerButtonClassName, formatWhen, IssueList, LoadingBlock, Panel, Select, StatusBadge } from "@/features/platform-admin/ui";
+import { MembershipRecord, PlatformUser } from "@/features/platform-admin/types";
+import { ConfirmDialog, ErrorBlock, dangerButtonClassName, formatWhen, IssueList, LoadingBlock, Panel, Select, StatusBadge } from "@/features/platform-admin/ui";
 import Button from "@/components/ui/button/Button";
 
 type FieldErrors = Record<string, string[]>;
@@ -25,9 +25,6 @@ export default function UserDetailPage() {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<null | { kind: "deactivate" | "activate" | "sessions" | "role" | "revoke" | "restore"; membership?: MembershipRecord; role?: string }>(null);
   const [roleReset, setRoleReset] = useState(0);
-  const [clinicQuery, setClinicQuery] = useState("");
-  const [clinicChoices, setClinicChoices] = useState<ClinicSummary[]>([]);
-  const [clinicId, setClinicId] = useState("");
   const [newRole, setNewRole] = useState("doctor");
   const [roleErrors, setRoleErrors] = useState<FieldErrors>({});
 
@@ -40,14 +37,6 @@ export default function UserDetailPage() {
   }, [params.id, t]);
 
   useEffect(() => { load(); }, [load]);
-
-  useEffect(() => {
-    if (clinicQuery.trim().length < 2) return;
-    const timer = setTimeout(() => {
-      platformApi.clinics({ search: clinicQuery, per_page: 8 }).then((result) => setClinicChoices(result.items)).catch(() => setClinicChoices([]));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [clinicQuery]);
 
   const run = async () => {
     if (!confirm || !user) return;
@@ -81,16 +70,14 @@ export default function UserDetailPage() {
 
   const addRole = async (event: FormEvent) => {
     event.preventDefault();
-    if (!user || !clinicId) return;
+    // One account, one clinic: roles can only be added in the user's home clinic.
+    if (!user?.primary_clinic_id) return;
     setBusy(true);
     setRoleErrors({});
     try {
-      await platformApi.addClinicMember(clinicId, { user_id: user.id, role: newRole });
+      await platformApi.addClinicMember(user.primary_clinic_id, { user_id: user.id, role: newRole });
       setUser(await platformApi.user(user.id));
-      setClinicQuery("");
-      setClinicId("");
-      setClinicChoices([]);
-      toast.success(t("platformAdmin.roleAddedForClinic", "Role added for that clinic."));
+      toast.success(t("platformAdmin.roleAdded", "Role added."));
     } catch (err: unknown) {
       if (err instanceof PlatformApiError && err.status === 422 && err.errors && Object.keys(err.errors).length > 0) {
         setRoleErrors(err.errors);
@@ -105,6 +92,8 @@ export default function UserDetailPage() {
   if (loading) return <LoadingBlock />;
   if (error || !user) return <ErrorBlock message={error || t("platformAdmin.userNotFound", "User not found.")} onRetry={load} />;
   const memberships = Array.isArray(user.memberships) ? user.memberships : [];
+  const homeClinicName = memberships.find((member) => member.clinic?.id === user.primary_clinic_id)?.clinic?.name
+    ?? t("platformAdmin.clinicFallback", "Clinic");
   const activity = (user.phone
     ? t("platformAdmin.userActivityPhone", "{email} · {phone} · created {created} · last activity {activity}").replace("{phone}", user.phone)
     : t("platformAdmin.userActivity", "{email} · created {created} · last activity {activity}"))
@@ -135,24 +124,24 @@ export default function UserDetailPage() {
       </Panel>
       <Panel title={t("platformAdmin.notesTitle", "Notes")}><IssueList issues={user.issues ?? []} /></Panel>
       <Panel title={t("platformAdmin.addClinicRole", "Add a clinic role")}>
-        <p className="mb-3 text-sm text-gray-500">{t("platformAdmin.addClinicRoleHint", "Assign owner, doctor, or receptionist for one clinic. Other clinics keep their own roles.")}</p>
-        <form onSubmit={(event) => void addRole(event)} className="grid gap-3 md:grid-cols-2">
-          <FormField label={t("platformAdmin.searchClinicField", "Search clinic")}>
-            <Field placeholder={t("platformAdmin.searchClinicField", "Search clinic")} value={clinicQuery} onChange={(event) => { setClinicQuery(event.target.value); setClinicId(""); }} aria-label={t("platformAdmin.searchClinicField", "Search clinic")} />
-          </FormField>
-          <FormField label={t("platformAdmin.selectClinic", "Select a clinic")} required error={roleErrors.clinic_id}>
-            <Select value={clinicId} onChange={(event) => setClinicId(event.target.value)} required aria-label={t("platformAdmin.selectClinic", "Select a clinic")}>
-              <option value="">{t("platformAdmin.selectClinic", "Select a clinic")}</option>
-              {clinicChoices.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
-            </Select>
-          </FormField>
-          <FormField label={t("platformAdmin.role", "Role")} error={roleErrors.role}>
-            <Select value={newRole} onChange={(event) => setNewRole(event.target.value)} aria-label={t("platformAdmin.role", "Role")}>
-              {clinicRoles.map((role) => <option key={role} value={role}>{getEnumLabel("role", role, locale)}</option>)}
-            </Select>
-          </FormField>
-          <Button size="sm" disabled={busy || !clinicId}>{t("platformAdmin.addRoleButton", "Add role")}</Button>
-        </form>
+        {user.primary_clinic_id ? (
+          <>
+            <p className="mb-3 text-sm text-gray-500">{t("platformAdmin.addClinicRoleHint", "Add owner, doctor, or receptionist in this user's clinic. A doctor who works in another clinic needs a separate account there.")}</p>
+            <form onSubmit={(event) => void addRole(event)} className="grid gap-3 md:grid-cols-2">
+              <FormField label={t("platformAdmin.homeClinic", "Clinic")} error={roleErrors.clinic_id ?? roleErrors.user_id}>
+                <p className="py-2 text-sm font-medium text-gray-800 dark:text-white/90">{homeClinicName}</p>
+              </FormField>
+              <FormField label={t("platformAdmin.role", "Role")} error={roleErrors.role}>
+                <Select value={newRole} onChange={setNewRole} aria-label={t("platformAdmin.role", "Role")}>
+                  {clinicRoles.map((role) => <option key={role} value={role}>{getEnumLabel("role", role, locale)}</option>)}
+                </Select>
+              </FormField>
+              <Button size="sm" disabled={busy}>{t("platformAdmin.addRoleButton", "Add role")}</Button>
+            </form>
+          </>
+        ) : (
+          <p className="text-sm text-gray-500">{t("platformAdmin.noHomeClinic", "This user has no home clinic.")}</p>
+        )}
       </Panel>
       <Panel title={t("platformAdmin.clinicMemberships", "Clinic memberships")}>
         {memberships.length === 0 ? <p className="text-sm text-gray-500">{t("platformAdmin.noClinicMemberships", "This user has no clinic memberships.")}</p> : (
@@ -164,13 +153,13 @@ export default function UserDetailPage() {
                 <li key={`${member.id}-${roleReset}`} className="rounded-xl border border-gray-100 p-3 dark:border-gray-800">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <Link href={`/admin/clinics/${member.clinic?.id}`} className="font-medium text-brand-600">{member.clinic?.name ?? t("platformAdmin.clinicFallback", "Clinic")}</Link>
+                      <Link href={`/admin/clinics/${member.clinic?.id}`} className="font-medium text-brand-600 dark:text-brand-400">{member.clinic?.name ?? t("platformAdmin.clinicFallback", "Clinic")}</Link>
                       <p className="text-xs text-gray-500">{t("platformAdmin.effectiveRoleLine", "Effective role in this clinic: {roles} · account role {accountRole}").replace("{roles}", roles).replace("{accountRole}", accountRole)}</p>
                     </div>
                     <StatusBadge value={member.is_active} label={member.is_active ? t("platformAdmin.badgeActiveMembership", "Active membership") : t("platformAdmin.revoked", "Revoked")} />
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <Select defaultValue={member.effective_roles[0] ?? "doctor"} onChange={(event) => setConfirm({ kind: "role", membership: member, role: event.target.value })} aria-label={t("platformAdmin.changeClinicRole", "Change clinic role")}>
+                    <Select defaultValue={member.effective_roles[0] ?? "doctor"} onChange={(role) => setConfirm({ kind: "role", membership: member, role })} aria-label={t("platformAdmin.changeClinicRole", "Change clinic role")}>
                       {clinicRoles.map((role) => <option key={role} value={role}>{getEnumLabel("role", role, locale)}</option>)}
                     </Select>
                     {member.is_active ? (

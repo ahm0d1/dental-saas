@@ -74,13 +74,14 @@ class MembershipAdministrationTest extends TestCase
         $clinicB = Tenant::factory()->create();
         $user = $this->makeClinicUser($clinicA, 'owner');
 
-        $this->postJson('/admin/memberships', [
-            'user_id' => $user->id,
+        // A second-clinic membership can no longer be created (one account, one clinic),
+        // but ones that already exist must keep working.
+        $second = ClinicMember::query()->create([
             'clinic_id' => $clinicB->id,
-            'role' => 'doctor',
-        ])->assertCreated();
-
-        $second = ClinicMember::query()->where('user_id', $user->id)->where('clinic_id', $clinicB->id)->firstOrFail();
+            'user_id' => $user->id,
+            'is_active' => true,
+        ]);
+        $second->roles()->sync([Role::query()->where('name', 'doctor')->value('id')]);
 
         $this->patchJson('/admin/memberships/'.$second->id, ['role' => 'receptionist'])->assertOk();
 
@@ -90,6 +91,29 @@ class MembershipAdministrationTest extends TestCase
         $this->assertTrue($user->hasRoleIn(Clinic::query()->findOrFail($clinicA->id), 'owner'));
         $this->assertTrue($user->hasRoleIn(Clinic::query()->findOrFail($clinicB->id), 'receptionist'));
         $this->assertFalse($user->hasRoleIn(Clinic::query()->findOrFail($clinicA->id), 'receptionist'));
+    }
+
+    public function test_a_user_cannot_be_given_a_role_in_another_clinic(): void
+    {
+        $this->actingAsPlatformAdmin();
+        $clinicA = Tenant::factory()->create();
+        $clinicB = Tenant::factory()->create();
+        $doctor = $this->makeClinicUser($clinicA, 'doctor');
+
+        $this->postJson('/admin/memberships', [
+            'user_id' => $doctor->id,
+            'clinic_id' => $clinicB->id,
+            'role' => 'doctor',
+        ])->assertStatus(422)
+            ->assertJsonPath('message', 'This user belongs to another clinic. Create a separate account for this clinic instead.');
+
+        $this->postJson('/admin/clinics/'.$clinicB->id.'/members', [
+            'user_id' => $doctor->id,
+            'role' => 'doctor',
+        ])->assertStatus(422);
+
+        $this->assertSame(0, ClinicMember::query()->where('user_id', $doctor->id)->where('clinic_id', $clinicB->id)->count());
+        $this->assertSame(0, AdminAuditLog::query()->where('action', 'membership.created')->count());
     }
 
     public function test_invalid_roles_and_duplicate_memberships_are_rejected(): void

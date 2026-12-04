@@ -58,7 +58,7 @@ class PaymentService
             $this->invoiceService->recalculateStatus($lockedInvoice);
 
             return $payment->load(['receiver', 'invoice']);
-        });
+        }, 3);
     }
 
     public function update(Invoice $invoice, Payment $payment, array $data): Payment
@@ -102,7 +102,7 @@ class PaymentService
             $this->invoiceService->recalculateStatus($lockedInvoice);
 
             return $payment->load(['receiver', 'invoice']);
-        });
+        }, 3);
     }
 
     public function delete(Invoice $invoice, Payment $payment): bool
@@ -135,7 +135,7 @@ class PaymentService
             $this->invoiceService->recalculateStatus($lockedInvoice);
 
             return $deleted;
-        });
+        }, 3);
     }
 
     /**

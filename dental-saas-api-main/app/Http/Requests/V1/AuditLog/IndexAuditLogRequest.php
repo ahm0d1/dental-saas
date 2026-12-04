@@ -17,11 +17,13 @@ class IndexAuditLogRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => ['sometimes', 'uuid', 'exists:users,id'],
+            // Only users of this clinic: an unscoped exists would tell whether another clinic's user id exists.
+            'user_id' => ['sometimes', 'uuid', Rule::exists('users', 'id')->where('tenant_id', $this->user()->tenant_id)],
             'action' => ['sometimes', Rule::enum(AuditAction::class)],
             'auditable_type' => ['sometimes', 'string'],
             'from' => ['sometimes', 'date'],
             'to' => ['sometimes', 'date', 'after_or_equal:from'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ];
     }
 }

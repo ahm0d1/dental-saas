@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState, useId } from "react";
+import { createPortal } from "react-dom";
 import { Doctor } from "@/types";
 import { doctorsApi } from "@/features/doctors/api/doctorsApi";
 import { apiCache } from "@/lib/api";
 import { BackendWorkingDayName } from "@/lib/workingDay";
 import { useLocale } from "@/hooks";
 import ToothSpinner from "@/components/common/ToothSpinner";
+import { anchoredPopupStyle, useAnchoredPopup } from "@/components/common/useAnchoredPopup";
 import { CloseLineIcon, UserIcon } from "@/icons";
 
 export interface DoctorSelectProps {
@@ -42,7 +44,7 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listboxRef = useRef<HTMLUListElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -119,20 +121,24 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
     }
   }, [selectedDoctor, isOpen, value]);
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-        setHighlightedIndex(-1);
-        setQuery(selectedDoctor ? selectedDoctor.name : "");
-      }
-    };
+  const close = () => {
+    setIsOpen(false);
+    setHighlightedIndex(-1);
+    setQuery(selectedDoctor ? selectedDoctor.name : "");
+  };
 
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [selectedDoctor]);
+  const placement = useAnchoredPopup({
+    open: isOpen,
+    triggerRef: inputRef,
+    rootRef: containerRef,
+    popupRef,
+    onClose: close,
+  });
+
+  useEffect(() => {
+    if (!isOpen || highlightedIndex < 0) return;
+    document.getElementById(`${listboxId}-opt-${highlightedIndex}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [highlightedIndex, isOpen, listboxId, placement]);
 
   const filteredDoctors =
     query.trim() === ""
@@ -200,26 +206,8 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
         e.preventDefault();
         handleSelectDoctor(filteredDoctors[highlightedIndex]);
       }
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setIsOpen(false);
-      setHighlightedIndex(-1);
-      setQuery(selectedDoctor ? selectedDoctor.name : "");
-    } else if (e.key === "Tab") {
-      setIsOpen(false);
-      setHighlightedIndex(-1);
-      setQuery(selectedDoctor ? selectedDoctor.name : "");
     }
   };
-
-  useEffect(() => {
-    if (isOpen && highlightedIndex >= 0 && listboxRef.current) {
-      const activeEl = listboxRef.current.children[highlightedIndex] as HTMLElement | undefined;
-      if (activeEl) {
-        activeEl.scrollIntoView({ block: "nearest" });
-      }
-    }
-  }, [highlightedIndex, isOpen]);
 
   const showOffDayHint = (doctor: Doctor) =>
     filterByWorkingDay && doctor.works_on_day === false;
@@ -297,10 +285,10 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
             tabIndex={-1}
             disabled={disabled}
             onClick={() => {
-              if (!disabled) {
-                setIsOpen((prev) => !prev);
-                inputRef.current?.focus();
-              }
+              if (disabled) return;
+              if (isOpen) close();
+              else setIsOpen(true);
+              inputRef.current?.focus();
             }}
             className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
           >
@@ -326,8 +314,18 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
         </div>
       </div>
 
-      {isOpen && (
-        <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 shadow-lg py-1">
+      {isOpen && placement && typeof document !== "undefined"
+        ? createPortal(
+        <div
+          ref={popupRef}
+          data-anchored-popup=""
+          style={anchoredPopupStyle(placement)}
+          className="print:hidden max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 shadow-lg py-1"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
           {isLoading ? (
             <div className="py-4 text-center text-xs text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
               <ToothSpinner size={16} />
@@ -343,12 +341,7 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
               )}
             </div>
           ) : (
-            <ul
-              id={listboxId}
-              ref={listboxRef}
-              role="listbox"
-              aria-label={t("appointments.assignedDoctor", "Doctor")}
-            >
+            <ul id={listboxId} role="listbox" aria-label={t("appointments.assignedDoctor", "Doctor")}>
               {filteredDoctors.map((doctor, index) => {
                 const isSelected = doctor.id === value;
                 const isHighlighted = index === highlightedIndex;
@@ -357,6 +350,7 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
                 return (
                   <li
                     key={doctor.id}
+                    id={`${listboxId}-opt-${index}`}
                     role="option"
                     aria-selected={isSelected}
                     onMouseDown={(e) => {
@@ -400,8 +394,10 @@ export const DoctorSelect: React.FC<DoctorSelectProps> = ({
               })}
             </ul>
           )}
-        </div>
-      )}
+        </div>,
+        document.body
+      )
+        : null}
     </div>
   );
 };

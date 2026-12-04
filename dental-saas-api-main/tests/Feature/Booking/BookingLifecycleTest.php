@@ -4,13 +4,16 @@ namespace Tests\Feature\Booking;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
+use App\Models\AppointmentHold;
 use App\Models\Patient;
+use App\Models\RescheduleRequest;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Scheduling\BookingLifecycleService;
 use App\Services\Scheduling\WorkingMinutes;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -308,6 +311,106 @@ class BookingLifecycleTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_a_request_left_open_on_a_closed_visit_is_refused_closed_and_its_slot_freed(): void
+    {
+        [$owner, $doctor, $appointment, $request, $start] = $this->pendingReschedule();
+        // A request opened before this fix and never closed when staff marked a no-show.
+        DB::table('appointments')->where('id', $appointment->id)->update(['status' => AppointmentStatus::NO_SHOW->value]);
+
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/v1/reschedule-requests/'.$request->id.'/approve')->assertUnprocessable();
+
+        $appointment->refresh();
+        $this->assertTrue($appointment->scheduled_at->equalTo($start));
+        $this->assertSame(0, (int) $appointment->reschedule_count);
+        $this->assertSame('cancelled', $request->refresh()->status);
+        $this->assertNotNull(AppointmentHold::query()->findOrFail($request->hold_id)->released_at);
+        Carbon::setTestNow();
+    }
+
+    public function test_approving_an_expired_request_keeps_it_expired(): void
+    {
+        [$owner, , $appointment, $request, $start] = $this->pendingReschedule();
+        Carbon::setTestNow($request->expires_at->copy()->addMinute());
+
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/v1/reschedule-requests/'.$request->id.'/approve')->assertUnprocessable();
+
+        $this->assertSame('expired', $request->refresh()->status);
+        $this->assertSame($owner->id, $request->decided_by);
+        $this->assertNotNull(AppointmentHold::query()->findOrFail($request->hold_id)->released_at);
+        $this->assertTrue($appointment->refresh()->scheduled_at->equalTo($start));
+        Carbon::setTestNow();
+    }
+
+    public function test_status_changes_close_a_pending_request_and_free_its_slot(): void
+    {
+        foreach ([AppointmentStatus::CHECKED_IN, AppointmentStatus::NO_SHOW, AppointmentStatus::CANCELLED] as $status) {
+            [$owner, , $appointment, $request] = $this->pendingReschedule();
+            Sanctum::actingAs($owner);
+
+            $this->patchJson('/api/v1/appointments/'.$appointment->id.'/status', ['status' => $status->value])->assertOk();
+
+            $this->assertSame('cancelled', $request->refresh()->status, $status->value);
+            $this->assertSame($owner->id, $request->decided_by);
+            $this->assertNotNull(AppointmentHold::query()->findOrFail($request->hold_id)->released_at, $status->value);
+            $this->postJson('/api/v1/reschedule-requests/'.$request->id.'/approve')->assertUnprocessable();
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_staff_moving_the_visit_closes_the_patient_request(): void
+    {
+        [$owner, , $appointment, $request, $start] = $this->pendingReschedule();
+        Sanctum::actingAs($owner);
+        $moved = $start->copy()->addHour();
+
+        $this->patchJson('/api/v1/appointments/'.$appointment->id, ['scheduled_at' => $moved->toIso8601String()])->assertOk();
+
+        $this->assertSame('cancelled', $request->refresh()->status);
+        $this->assertNotNull(AppointmentHold::query()->findOrFail($request->hold_id)->released_at);
+        $this->assertTrue($appointment->refresh()->scheduled_at->equalTo($moved));
+        Carbon::setTestNow();
+    }
+
+    public function test_deleting_the_visit_frees_the_requested_slot(): void
+    {
+        [$owner, , $appointment, $request] = $this->pendingReschedule();
+        Sanctum::actingAs($owner);
+
+        $this->deleteJson('/api/v1/appointments/'.$appointment->id)->assertOk();
+
+        $this->assertNull(RescheduleRequest::query()->find($request->id));
+        $this->assertNotNull(AppointmentHold::query()->findOrFail($request->hold_id)->released_at);
+        Carbon::setTestNow();
+    }
+
+    public function test_a_request_on_a_visit_cancelled_meanwhile_is_refused(): void
+    {
+        [, $doctor] = $this->clinic();
+        Carbon::setTestNow(Carbon::parse('2027-01-20 09:00:00', 'Africa/Cairo')->utc());
+        $appointment = Appointment::factory()->create([
+            'patient_id' => Patient::factory()->create(['phone' => '01012345670'])->id,
+            'doctor_id' => $doctor->id,
+            'scheduled_at' => Carbon::parse('2027-01-25 11:00:00', 'Africa/Cairo')->utc(),
+            'duration_minutes' => 30,
+            'status' => AppointmentStatus::SCHEDULED,
+        ]);
+        $stale = $appointment->replicate();
+        $stale->id = $appointment->id;
+        $stale->exists = true;
+        DB::table('appointments')->where('id', $appointment->id)->update(['status' => AppointmentStatus::CANCELLED->value]);
+
+        try {
+            app(BookingLifecycleService::class)->requestReschedule($stale, $doctor->id, Carbon::parse('2027-01-25 15:00:00', 'Africa/Cairo')->utc(), 30);
+            $this->fail('A request was opened on a cancelled visit.');
+        } catch (ValidationException) {
+            $this->assertSame(0, RescheduleRequest::query()->where('appointment_id', $appointment->id)->count());
+            $this->assertSame(0, AppointmentHold::query()->where('appointment_id', $appointment->id)->count());
+        }
+        Carbon::setTestNow();
+    }
+
     public function test_another_clinic_cannot_confirm_the_booking(): void
     {
         [, $doctor] = $this->clinic();
@@ -357,6 +460,31 @@ class BookingLifecycleTest extends TestCase
     /**
      * @return array{0: User, 1: User}
      */
+    /**
+     * @return array{User, User, Appointment, RescheduleRequest, Carbon}
+     */
+    private function pendingReschedule(): array
+    {
+        [$owner, $doctor] = $this->clinic();
+        $start = Carbon::parse('2027-01-25 11:00:00', 'Africa/Cairo')->utc();
+        Carbon::setTestNow(Carbon::parse('2027-01-20 09:00:00', 'Africa/Cairo')->utc());
+        $appointment = Appointment::factory()->create([
+            'patient_id' => Patient::factory()->create(['phone' => '01012345671'])->id,
+            'doctor_id' => $doctor->id,
+            'scheduled_at' => $start,
+            'duration_minutes' => 30,
+            'status' => AppointmentStatus::SCHEDULED,
+        ]);
+        $request = app(BookingLifecycleService::class)->requestReschedule(
+            $appointment,
+            $doctor->id,
+            Carbon::parse('2027-01-25 15:00:00', 'Africa/Cairo')->utc(),
+            30,
+        );
+
+        return [$owner, $doctor, $appointment, $request, $start];
+    }
+
     private function clinic(): array
     {
         $tenant = Tenant::factory()->create(['working_hours' => null]);

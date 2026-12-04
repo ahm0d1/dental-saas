@@ -100,6 +100,11 @@ class AdminMembershipService
         return DB::transaction(function () use ($data, $admin, $request) {
             $this->currentTenant->clear();
 
+            $this->ensureHomeClinic(
+                User::query()->withoutGlobalScope('tenant')->whereKey($data['user_id'])->lockForUpdate()->first(),
+                (string) $data['clinic_id'],
+            );
+
             $existing = ClinicMember::query()
                 ->where('clinic_id', $data['clinic_id'])
                 ->where('user_id', $data['user_id'])
@@ -235,6 +240,23 @@ class AdminMembershipService
         $user->tokens()->delete();
     }
 
+    /**
+     * One account works in one clinic: its home clinic (users.tenant_id). A role in another
+     * clinic would show the user there (doctor lists, bookings) while they can neither sign
+     * in to it nor appear on its records, so a visiting doctor gets a separate account per clinic.
+     * Memberships that already exist in another clinic are left as they are.
+     */
+    private function ensureHomeClinic(?User $user, string $clinicId): void
+    {
+        if (! $user) {
+            abort(404, 'Resource not found.');
+        }
+
+        if ((string) $user->tenant_id !== $clinicId) {
+            abort(422, 'This user belongs to another clinic. Create a separate account for this clinic instead.');
+        }
+    }
+
     public function grantRole(string $clinicId, string $userId, string $roleName, AdminUser $admin, Request $request): ClinicMember
     {
         return DB::transaction(function () use ($clinicId, $userId, $roleName, $admin, $request) {
@@ -242,9 +264,7 @@ class AdminMembershipService
 
             $user = User::query()->withoutGlobalScope('tenant')->whereKey($userId)->lockForUpdate()->first();
 
-            if (! $user) {
-                abort(404, 'Resource not found.');
-            }
+            $this->ensureHomeClinic($user, $clinicId);
 
             $role = $this->role($roleName);
             $member = ClinicMember::query()

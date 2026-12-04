@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $default_price
  * @property TreatmentCategory $category
  * @property TreatmentScope $scope
+ * @property bool $is_booking_default
  * @property-read Collection<int, PatientTreatment> $patientTreatments
  */
 class TreatmentTemplate extends Model
@@ -42,6 +43,7 @@ class TreatmentTemplate extends Model
             'default_price' => 'decimal:2',
             'estimated_duration_minutes' => 'integer',
             'is_active' => 'boolean',
+            'is_booking_default' => 'boolean',
         ];
     }
 

@@ -11,6 +11,7 @@ import { useEnumLabels, useLocale, usePermissions, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
 import { queryKeys } from "@/lib/query/queryKeys";
 import { NEW_ENTRY_PAYMENT_METHODS, type Appointment, type AppointmentStatus, type PaymentMethod } from "@/types";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 const COLLECTABLE_STATUSES: AppointmentStatus[] = ["checked_in", "in_progress", "completed"];
 
@@ -186,17 +187,11 @@ export const AppointmentVisitPayment: React.FC<{
               <span className="mb-1 block text-[11px] font-semibold text-gray-500">
                 {t("payments.method", "Payment Method")}
               </span>
-              <select
+              <SelectMenu
                 value={method}
-                onChange={(event) => setMethod(event.target.value as PaymentMethod)}
-                className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm dark:border-gray-800 dark:bg-gray-900"
-              >
-                {methodOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setMethod(next as PaymentMethod)}
+                options={methodOptions.map((option) => ({ value: option.value, label: option.label }))}
+              />
             </label>
           </div>
           <input

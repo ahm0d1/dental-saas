@@ -31,6 +31,11 @@ class TreatmentTemplateService
 
         $oldDefaultPrice = (string) $template->default_price;
 
+        if (! $this->canBeBookingDefault($data, $template)) {
+            // A service that is no longer an active visit service stops being the booking default.
+            $template->is_booking_default = false;
+        }
+
         $template->update($data);
 
         $template = $template->fresh();
@@ -38,6 +43,49 @@ class TreatmentTemplateService
         if (array_key_exists('default_price', $data) && (string) $template->default_price !== $oldDefaultPrice) {
             $this->logDefaultPriceChange($template, $oldDefaultPrice, (string) $template->default_price);
         }
+
+        return $template;
+    }
+
+    public function toggleActive(TreatmentTemplate $template): TreatmentTemplate
+    {
+        $isActive = ! $template->is_active;
+
+        $template->forceFill([
+            'is_active' => $isActive,
+            // An inactive service cannot stay the booking default.
+            'is_booking_default' => $isActive && $template->is_booking_default,
+        ])->save();
+
+        return $template;
+    }
+
+    /**
+     * Make this visit service the clinic's default for new bookings (one per clinic).
+     */
+    public function setBookingDefault(TreatmentTemplate $template): TreatmentTemplate
+    {
+        if (! $template->category->isVisit() || ! $template->is_active) {
+            throw ValidationException::withMessages([
+                'template' => 'Only an active visit service can be the booking default.',
+            ]);
+        }
+
+        DB::transaction(function () use ($template) {
+            TreatmentTemplate::query()
+                ->where('is_booking_default', true)
+                ->where('id', '!=', $template->id)
+                ->update(['is_booking_default' => false]);
+
+            $template->forceFill(['is_booking_default' => true])->save();
+        });
+
+        return $template;
+    }
+
+    public function clearBookingDefault(TreatmentTemplate $template): TreatmentTemplate
+    {
+        $template->forceFill(['is_booking_default' => false])->save();
 
         return $template;
     }
@@ -64,6 +112,16 @@ class TreatmentTemplateService
     /**
      * @param  array<string, mixed>  $data
      */
+    private function canBeBookingDefault(array $data, TreatmentTemplate $existing): bool
+    {
+        $category = $data['category'] ?? $existing->category;
+        $isVisit = $category instanceof TreatmentCategory
+            ? $category->isVisit()
+            : $category === TreatmentCategory::VISIT->value;
+
+        return $isVisit && (bool) ($data['is_active'] ?? $existing->is_active);
+    }
+
     /**
      * @param  array<string, mixed>  $data
      */

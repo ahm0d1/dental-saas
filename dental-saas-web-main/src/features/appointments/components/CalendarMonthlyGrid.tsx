@@ -4,7 +4,7 @@ import React, { useMemo } from "react";
 import { Appointment } from "@/types";
 import { useClinicHours } from "@/features/clinic/hours/useClinicHours";
 import { monthGridLeadingDayCount } from "@/lib/dateUtils";
-import { intlLocale } from "@/lib/i18n/formatters";
+import { formatTime, intlLocale } from "@/lib/i18n/formatters";
 import { useLocale } from "@/hooks";
 
 interface CalendarMonthlyGridProps {
@@ -200,10 +200,10 @@ export const CalendarMonthlyGrid: React.FC<CalendarMonthlyGridProps> = ({
             {/* Appointment Chips */}
             <div className="flex-1 space-y-1 overflow-hidden">
               {cell.appointments.slice(0, 3).map((appt, aIdx) => {
-                const time = new Date(appt.scheduled_at);
-                const timeStr = `${String(time.getHours()).padStart(2, "0")}:${String(
-                  time.getMinutes()
-                ).padStart(2, "0")}`;
+                const timeStr = formatTime(appt.scheduled_at, locale, {
+                  hour: "numeric",
+                  minute: "2-digit",
+                });
                 const accentClass = ACCENT_CLASSES[aIdx % ACCENT_CLASSES.length];
 
                 return (

@@ -11,7 +11,9 @@ use App\Import\ImportLimits;
 /**
  * Reads a ZIP archive from a byte string. Nothing is written to disk.
  * Uncompressed size is counted from the bytes inflate() actually returns,
- * because the sizes in the ZIP headers can be forged.
+ * because the sizes in the ZIP headers can be forged. Inflating an entry stops
+ * as soon as it passes the smallest of: the per-entry limit, what is left of the
+ * total limit, its declared size, and its compressed size times the ratio limit.
  */
 final class InMemoryZip
 {
@@ -147,7 +149,13 @@ final class InMemoryZip
 
         foreach ($catalog as $entry) {
             $deadline->check();
-            $inflated = self::readEntry($bytes, $entry, $limits, $deadline);
+            $budget = min(
+                $limits->maxEntryUncompressedBytes,
+                $limits->maxUncompressedBytes - $actualTotal,
+                $entry['uncompSize'],
+                $entry['compSize'] * $limits->maxCompressionRatio,
+            );
+            $inflated = self::readEntry($bytes, $entry, $budget, $deadline);
             $actual = strlen($inflated);
             $actualTotal += $actual;
 
@@ -165,7 +173,7 @@ final class InMemoryZip
                 throw new ImportFailure('zip_bomb', hostile: true);
             }
 
-            if ($entry['uncompSize'] > 0 && $actual > $entry['uncompSize']) {
+            if ($actual > $entry['uncompSize']) {
                 throw new ImportFailure('zip_bomb', hostile: true);
             }
 
@@ -177,8 +185,9 @@ final class InMemoryZip
 
     /**
      * @param  array{name: string, method: int, flags: int, crc: int, compSize: int, uncompSize: int, localOffset: int}  $entry
+     * @param  int  $budget  most bytes the entry may inflate to
      */
-    private static function readEntry(string $bytes, array $entry, ImportLimits $limits, Deadline $deadline): string
+    private static function readEntry(string $bytes, array $entry, int $budget, Deadline $deadline): string
     {
         $length = strlen($bytes);
         $local = $entry['localOffset'];
@@ -212,7 +221,7 @@ final class InMemoryZip
 
             $out = $compressed;
         } else {
-            $out = self::inflate($compressed, $limits->maxEntryUncompressedBytes, $deadline);
+            $out = self::inflate($compressed, $budget, $deadline);
         }
 
         $actualCrc = (int) sprintf('%u', crc32($out));

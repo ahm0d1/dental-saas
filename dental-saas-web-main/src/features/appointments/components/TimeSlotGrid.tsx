@@ -3,17 +3,13 @@
 import React, { useMemo } from "react";
 import ToothSpinner from "@/components/common/ToothSpinner";
 import { useLocale } from "@/hooks";
+import { formatTimeAmPm as toAmPm } from "@/lib/dateUtils";
 import {
   BookedAppointmentInterval,
   generateSlots,
+  visibleSlots,
 } from "@/features/appointments/utils/slots";
 
-/** "14:30" -> "02:30 PM" / "02:30 م" (display only; the value stays HH:mm). */
-function toAmPm(time: string, isArabic: boolean): string {
-  const [h, m] = time.split(":").map((p) => Number.parseInt(p, 10));
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${String(hour12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${h < 12 ? (isArabic ? "ص" : "AM") : (isArabic ? "م" : "PM")}`;
-}
 
 export interface TimeSlotGridProps {
   date: string;
@@ -46,15 +42,19 @@ export function TimeSlotGrid({
 
   const freeSlots = useMemo(
     () =>
-      generateSlots(
-        date,
-        bookedAppointments,
+      visibleSlots(
+        generateSlots(
+          date,
+          bookedAppointments,
+          durationMinutes,
+          new Date(),
+          extraSlotTime,
+          hoursBounds
+        ),
         durationMinutes,
-        new Date(),
-        extraSlotTime,
-        hoursBounds
-      ).filter((s) => !s.disabled),
-    [date, bookedAppointments, durationMinutes, extraSlotTime, hoursBounds]
+        value
+      ),
+    [date, bookedAppointments, durationMinutes, extraSlotTime, hoursBounds, value]
   );
 
   if (disabled) {

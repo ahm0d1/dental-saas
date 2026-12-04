@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTreatmentHistoryRows } from "./TreatmentHistoryTable";
-import type { PatientTreatment } from "@/types";
+import type { OdontogramToothData, PatientTreatment } from "@/types";
 
 const completedMouth: PatientTreatment = {
   id: "mouth-done",
@@ -80,5 +80,30 @@ describe("buildTreatmentHistoryRows", () => {
       status: "planned",
       serviceNameEn: "Cleaning",
     });
+  });
+
+  it("breaks activity ties by the full FDI number", () => {
+    const tooth = (id: string): OdontogramToothData => ({
+      state: "planned",
+      treatments: [
+        {
+          id,
+          tooth_row_id: id,
+          service_name_ar: null,
+          service_name_en: "Filling",
+          status: "planned",
+          price: "80",
+        },
+      ],
+    });
+
+    const rows = buildTreatmentHistoryRows({
+      "54": tooth("primary"),
+      "14": tooth("premolar"),
+      "44": tooth("lower-premolar"),
+      "46": tooth("molar"),
+    });
+
+    expect(rows.map((row) => row.toothNumber)).toEqual(["14", "44", "46", "54"]);
   });
 });

@@ -3,6 +3,7 @@ import {
   EXPORTED_CHART_CENTER,
   EXPORTED_CHART_VIEWBOX,
   EXPORTED_DENTAL_TEETH,
+  type ExtractedToothDefinition,
 } from "../config/exportedDentalChart";
 
 /** Scales with SVG viewBox (odontogram display ~200px wide). */
@@ -97,10 +98,13 @@ function localBounds(el: SVGGraphicsElement): { cx: number; cy: number; width: n
 /**
  * Place each FDI label just outside its tooth (reference odontogram spacing).
  */
-export function measureAllToothLabels(svg: SVGSVGElement): Record<string, { x: number; y: number }> {
+export function measureAllToothLabels(
+  svg: SVGSVGElement,
+  teeth: readonly ExtractedToothDefinition[] = EXPORTED_DENTAL_TEETH
+): Record<string, { x: number; y: number }> {
   const next: Record<string, { x: number; y: number }> = {};
 
-  for (const definition of EXPORTED_DENTAL_TEETH) {
+  for (const definition of teeth) {
     const outline = svg.querySelector(
       `[data-tooth-outline="${definition.number}"]`
     ) as SVGPathElement | null;

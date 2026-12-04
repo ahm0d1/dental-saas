@@ -21,6 +21,7 @@ return [
     'maxRows' => (int) env('PATIENT_IMPORT_MAX_ROWS', 5_000),
     'maxColumns' => (int) env('PATIENT_IMPORT_MAX_COLUMNS', 50),
     'maxCellChars' => (int) env('PATIENT_IMPORT_MAX_CELL_CHARS', 2_000),
+    'maxMergedRanges' => 5_000,
     'maxZipEntries' => (int) env('PATIENT_IMPORT_MAX_ZIP_ENTRIES', 500),
     'maxEntryUncompressedBytes' => (int) env('PATIENT_IMPORT_MAX_ENTRY_BYTES', 26_214_400),
     'maxUncompressedBytes' => (int) env('PATIENT_IMPORT_MAX_UNCOMPRESSED_BYTES', 52_428_800),

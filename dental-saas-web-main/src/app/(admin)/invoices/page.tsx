@@ -18,6 +18,7 @@ import { invoicesApi } from "@/features/invoices/api/invoicesApi";
 import { InvoiceDeleteModal } from "@/features/invoices/components/InvoiceDeleteModal";
 import { PaymentFormModal } from "@/features/payments/components/PaymentFormModal";
 import { EyeIcon, TrashBinIcon, DocsIcon, SearchIcon } from "@/icons";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 function InvoicesPageContent() {
   const { t, formatCurrency, formatDate } = useLocale();
@@ -305,19 +306,16 @@ function InvoicesPageContent() {
                 placeholder={t("invoices.searchPlaceholder", "Search by invoice number or patient name...")}
                 icon={<SearchIcon className="w-4 h-4 fill-current" />}
               />
-              <select
+              <SelectMenu
                 value={filters.status}
-                onChange={(e) => setFilter("status", e.target.value)}
+                onChange={(next) => setFilter("status", next)}
                 aria-label={t("common.status", "Status")}
-                className="h-10 min-w-[140px] rounded-[10px] border border-gray-200 bg-surface px-3 text-sm text-gray-700 focus:border-brand-400 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-              >
-                <option value="">{t("common.allStatuses", "All Statuses")}</option>
-                {statusOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                className="h-10 w-auto min-w-[140px]"
+                options={[
+                  { value: "", label: t("common.allStatuses", "All Statuses") },
+                  ...statusOptions.map((opt) => ({ value: opt.value, label: opt.label })),
+                ]}
+              />
               <DateFilter
                 id="invoice-date-from"
                 showLabel={false}

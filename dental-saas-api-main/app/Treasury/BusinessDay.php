@@ -87,11 +87,19 @@ final class BusinessDay
     /**
      * Row lock on the clinic: closing takes it exclusive, money writes take it shared.
      * Only effective inside a transaction.
+     *
+     * Exclusive is FOR NO KEY UPDATE, not FOR UPDATE: it still waits for and blocks
+     * FOR SHARE (money writes) and other closings, but not the FOR KEY SHARE that every
+     * insert with a foreign key to tenants takes. FOR UPDATE stalled all of the clinic's
+     * writes during a closing, and deadlocked a transaction that inserted a row (key share)
+     * and then asked for FOR SHARE while a closing was queued between the two.
      */
+    public const EXCLUSIVE_LOCK = 'for no key update';
+
     public function lockClinic(bool $exclusive): void
     {
         $query = Tenant::query()->whereKey($this->currentTenant->id());
-        $exclusive ? $query->lockForUpdate() : $query->sharedLock();
+        $exclusive ? $query->lock(self::EXCLUSIVE_LOCK) : $query->sharedLock();
         $query->first(['id']);
     }
 

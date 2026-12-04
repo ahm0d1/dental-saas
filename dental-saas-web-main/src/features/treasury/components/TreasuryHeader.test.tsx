@@ -68,14 +68,14 @@ describe("TreasuryHeader close availability", () => {
     renderHeader();
 
     expect(screen.getByRole("button", { name: "Close now" })).toBeDisabled();
-    expect(screen.getByText("Closing is available from 21:00")).toBeInTheDocument();
+    expect(screen.getByText("Closing is available from 09:00 PM")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
 
     expect(screen.getByRole("button", { name: "Close now" })).toBeEnabled();
-    expect(screen.queryByText("Closing is available from 21:00")).not.toBeInTheDocument();
+    expect(screen.queryByText("Closing is available from 09:00 PM")).not.toBeInTheDocument();
   });
 
   it("keeps close enabled for a receptionist on an earlier day and when close time is unset", () => {
@@ -109,12 +109,12 @@ describe("TreasuryHeader close availability", () => {
     auth.history = true;
 
     const current = renderHeader();
-    expect(screen.getByText("09:00 - 21:00")).toBeInTheDocument();
-    expect(screen.getByText("Closes automatically at 21:30")).toBeInTheDocument();
+    expect(screen.getByText("09:00 AM - 09:00 PM")).toBeInTheDocument();
+    expect(screen.getByText("Closes automatically at 09:30 PM")).toBeInTheDocument();
     current.unmount();
 
     renderHeader("2026-11-04");
-    expect(screen.queryByText("09:00 - 21:00")).not.toBeInTheDocument();
+    expect(screen.queryByText("09:00 AM - 09:00 PM")).not.toBeInTheDocument();
     expect(screen.queryByText(/Closes automatically/)).not.toBeInTheDocument();
   });
 

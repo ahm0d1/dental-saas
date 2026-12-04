@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { formatChartToothLabel, getChartToothNumber, getToothLocationName } from "../utils/toothNames";
+import React, { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { PERMANENT_TOOTH_GROUPS, PRIMARY_TOOTH_GROUPS } from "../utils/dentition";
+import { formatChartToothLabel, getChartToothNumber, getListedToothNumber, getToothLocationName } from "../utils/toothNames";
 import { useLocale } from "@/hooks";
+import { anchoredPopupStyle, useAnchoredPopup } from "@/components/common/useAnchoredPopup";
 import { SearchIcon, ChevronDownIcon, CloseLineIcon } from "@/icons";
 
 interface ToothSelectProps {
@@ -13,12 +16,7 @@ interface ToothSelectProps {
   allowEmpty?: boolean;
 }
 
-const TOOTH_GROUPS = [
-  { labelKey: "odontogram.q1", fallback: "Upper Right", numbers: ["11", "12", "13", "14", "15", "16", "17", "18"] },
-  { labelKey: "odontogram.q2", fallback: "Upper Left", numbers: ["21", "22", "23", "24", "25", "26", "27", "28"] },
-  { labelKey: "odontogram.q3", fallback: "Lower Left", numbers: ["31", "32", "33", "34", "35", "36", "37", "38"] },
-  { labelKey: "odontogram.q4", fallback: "Lower Right", numbers: ["41", "42", "43", "44", "45", "46", "47", "48"] },
-] as const;
+const TOOTH_GROUPS = [...PERMANENT_TOOTH_GROUPS, ...PRIMARY_TOOTH_GROUPS];
 
 function toothMatchesQuery(toothNumber: string, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -31,8 +29,7 @@ function toothMatchesQuery(toothNumber: string, query: string): boolean {
   return (
     toothNumber === q ||
     locations.some((name) => name.includes(q)) ||
-    formatChartToothLabel(toothNumber, "en").toLowerCase().includes(q) ||
-    formatChartToothLabel(toothNumber, "ar").toLowerCase().includes(q)
+    formatChartToothLabel(toothNumber).toLowerCase().includes(q)
   );
 }
 
@@ -43,35 +40,50 @@ export const ToothSelect: React.FC<ToothSelectProps> = ({
   className = "",
   allowEmpty = true,
 }) => {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const resolvedPlaceholder = placeholder ?? t("patientProfile.addTooth", "Select tooth (1–8)...");
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  const close = () => setIsOpen(false);
+
+  const placement = useAnchoredPopup({
+    open: isOpen,
+    triggerRef,
+    rootRef: containerRef,
+    popupRef,
+    onClose: close,
+  });
+
+  const choose = (toothNumber: string) => {
+    onChange(toothNumber);
+    setIsOpen(false);
+    setSearchQuery("");
+    triggerRef.current?.focus();
+  };
 
   const filteredGroups = TOOTH_GROUPS.map((group) => ({
     ...group,
     numbers: group.numbers.filter((tNum) => toothMatchesQuery(tNum, searchQuery)),
   })).filter((group) => group.numbers.length > 0);
 
-  const selectedName = value ? formatChartToothLabel(value, locale) : "";
+  const selectedName = value ? formatChartToothLabel(value) : "";
 
   return (
     <div ref={containerRef} className={`relative w-full ${className}`}>
       {/* Input box / Trigger */}
-      <div
-        onClick={() => setIsOpen(!isOpen)}
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={() => (isOpen ? close() : setIsOpen(true))}
         className={`w-full h-10 px-3 flex items-center justify-between rounded-lg border bg-white dark:bg-gray-900 cursor-pointer text-sm transition-colors ${
+          value && allowEmpty ? "pe-16" : ""
+        } ${
           isOpen
             ? "border-brand-500 ring-2 ring-brand-500/10"
             : "border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700"
@@ -80,27 +92,31 @@ export const ToothSelect: React.FC<ToothSelectProps> = ({
         <span className={`truncate ${value ? "text-gray-900 dark:text-white font-medium" : "text-gray-400"}`}>
           {value ? selectedName : resolvedPlaceholder}
         </span>
-
-        <div className="flex items-center gap-1 shrink-0 ms-2">
-          {value && allowEmpty && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange("");
-              }}
-              className="p-1 hover:text-red-500 text-gray-400 rounded-md transition-colors"
-            >
-              <CloseLineIcon className="w-3.5 h-3.5 fill-current" />
-            </button>
-          )}
-          <ChevronDownIcon className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-        </div>
-      </div>
+        <ChevronDownIcon className={`w-4 h-4 shrink-0 text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+      </button>
+      {value && allowEmpty && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onChange("");
+          }}
+          className="absolute end-8 top-1/2 z-10 -translate-y-1/2 p-1 hover:text-red-500 text-gray-400 rounded-md transition-colors"
+        >
+          <CloseLineIcon className="w-3.5 h-3.5 fill-current" />
+        </button>
+      )}
 
       {/* Dropdown Menu */}
-      {isOpen && (
-        <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-60 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl flex flex-col">
+      {isOpen && placement && typeof document !== "undefined"
+        ? createPortal(
+        <div
+          ref={popupRef}
+          data-anchored-popup=""
+          style={anchoredPopupStyle(placement)}
+          className="print:hidden max-h-60 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl flex flex-col"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           {/* Search Bar */}
           <div className="p-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/40">
             <div className="relative flex items-center">
@@ -120,9 +136,9 @@ export const ToothSelect: React.FC<ToothSelectProps> = ({
           <div className="overflow-y-auto py-1 divide-y divide-gray-50 dark:divide-gray-800/60 max-h-48">
             {allowEmpty && (
               <div
-                onClick={() => {
-                  onChange("");
-                  setIsOpen(false);
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  choose("");
                 }}
                 className={`px-3 py-2 text-xs cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 ${
                   !value ? "font-semibold bg-gray-50 dark:bg-gray-800/50" : ""
@@ -147,10 +163,9 @@ export const ToothSelect: React.FC<ToothSelectProps> = ({
                     return (
                       <div
                         key={tNum}
-                        onClick={() => {
-                          onChange(tNum);
-                          setIsOpen(false);
-                          setSearchQuery("");
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          choose(tNum);
                         }}
                         className={`px-3 py-2 text-xs cursor-pointer flex items-center justify-between gap-2 transition-colors ${
                           isSelected
@@ -158,11 +173,11 @@ export const ToothSelect: React.FC<ToothSelectProps> = ({
                             : "hover:bg-gray-50 dark:hover:bg-gray-800/60 text-gray-700 dark:text-gray-200"
                         }`}
                       >
-                        <span className="font-mono text-sm font-bold text-gray-900 dark:text-white shrink-0">
-                          #{getChartToothNumber(tNum)}
-                        </span>
-                        <span className="text-gray-500 text-[11px] truncate text-end">
-                          {getToothLocationName(tNum, locale)}
+                        <span
+                          className="font-mono text-sm font-bold text-gray-900 dark:text-white shrink-0"
+                          title={getToothLocationName(tNum, "en")}
+                        >
+                          {getListedToothNumber(tNum)}
                         </span>
                       </div>
                     );
@@ -171,8 +186,10 @@ export const ToothSelect: React.FC<ToothSelectProps> = ({
               ))
             )}
           </div>
-        </div>
-      )}
+        </div>,
+        document.body
+      )
+        : null}
     </div>
   );
 };

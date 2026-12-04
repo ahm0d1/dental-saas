@@ -25,6 +25,7 @@ import {
   ListIcon,
   TimeIcon,
 } from "@/icons";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 type StaffTab = "members" | "permissions" | "hours";
 
@@ -414,36 +415,38 @@ function StaffPageContent() {
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
             {/* Role Filter */}
             <div className="flex flex-wrap items-center gap-2">
-              <label className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
+              <label htmlFor="staff-role-filter" className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
                 {t("staff.role", "Role")}:
               </label>
-              <select
+              <SelectMenu
+                id="staff-role-filter"
                 value={filters.role}
-                onChange={(e) => setFilter("role", e.target.value)}
-                className="h-10 px-3 text-xs rounded-lg border border-gray-200 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-hidden"
-              >
-                <option value="">{t("staff.allRoles", "All Roles")}</option>
-                <option value="doctor">{t("staff.doctorOnly", "Doctors")}</option>
-                <option value="receptionist">
-                  {t("staff.receptionistOnly", "Receptionists")}
-                </option>
-              </select>
+                onChange={(next) => setFilter("role", next)}
+                className="h-10 w-auto text-xs"
+                options={[
+                  { value: "", label: t("staff.allRoles", "All Roles") },
+                  { value: "doctor", label: t("staff.doctorOnly", "Doctors") },
+                  { value: "receptionist", label: t("staff.receptionistOnly", "Receptionists") },
+                ]}
+              />
             </div>
 
             {/* Status Filter */}
             <div className="flex flex-wrap items-center gap-2">
-              <label className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
+              <label htmlFor="staff-status-filter" className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
                 {t("common.status", "Status")}:
               </label>
-              <select
+              <SelectMenu
+                id="staff-status-filter"
                 value={filters.is_active}
-                onChange={(e) => setFilter("is_active", e.target.value)}
-                className="h-10 px-3 text-xs rounded-lg border border-gray-200 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-hidden"
-              >
-                <option value="">{t("common.all", "All")}</option>
-                <option value="true">{t("common.activeOnly", "Active Only")}</option>
-                <option value="false">{t("common.inactiveOnly", "Inactive Only")}</option>
-              </select>
+                onChange={(next) => setFilter("is_active", next)}
+                className="h-10 w-auto text-xs"
+                options={[
+                  { value: "", label: t("common.all", "All") },
+                  { value: "true", label: t("common.activeOnly", "Active Only") },
+                  { value: "false", label: t("common.inactiveOnly", "Inactive Only") },
+                ]}
+              />
             </div>
           </div>
         </div>

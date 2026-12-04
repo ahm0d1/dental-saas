@@ -5,6 +5,8 @@ import { PatientTreatment } from "@/types";
 import { patientTreatmentsApi } from "@/features/treatments/api/treatmentsApi";
 import { clinicalStatusOf } from "@/features/treatments/utils/toothTreatmentStatus";
 import { useLocale } from "@/hooks";
+import Checkbox from "@/components/form/input/Checkbox";
+import { formatChartToothLabel } from "@/features/odontogram/utils/toothNames";
 
 interface AppointmentTreatmentPickerProps {
   patientId: string;
@@ -67,15 +69,13 @@ export const AppointmentTreatmentPicker: React.FC<AppointmentTreatmentPickerProp
 
           return (
             <label key={treatment.id} className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input
-                type="checkbox"
-                className="mt-0.5"
+              <Checkbox
                 checked={value.includes(treatment.id)}
                 onChange={() => toggle(treatment.id)}
               />
               <span>
                 {treatmentName}
-                {teeth.length ? ` (${teeth.map((n) => `#${n}`).join(", ")})` : ""}
+                {teeth.length ? ` (${teeth.map((n) => formatChartToothLabel(n)).join(", ")})` : ""}
                 <span className="ms-1 text-[11px] text-gray-400">{statusLabel}</span>
               </span>
             </label>

@@ -74,7 +74,7 @@ export function CalendarToolbar({
                 onClick={() => onTabChange(tab.id)}
                 className={`text-sm font-semibold transition-all cursor-pointer px-2 py-1 rounded-md ${
                   activeTab === tab.id
-                    ? "text-brand-500 font-bold border-b-2 border-brand-500 rounded-b-none"
+                    ? "text-brand-500 font-bold border-b-2 border-brand-500 rounded-b-none dark:text-brand-400 dark:border-brand-400"
                     : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
                 }`}
               >

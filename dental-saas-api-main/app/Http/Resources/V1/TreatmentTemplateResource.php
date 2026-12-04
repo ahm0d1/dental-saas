@@ -21,6 +21,7 @@ class TreatmentTemplateResource extends JsonResource
             'default_price' => (float) $this->default_price,
             'estimated_duration_minutes' => $this->estimated_duration_minutes,
             'is_active' => $this->is_active,
+            'is_booking_default' => (bool) $this->is_booking_default,
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

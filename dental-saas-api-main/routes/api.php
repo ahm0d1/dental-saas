@@ -86,6 +86,7 @@ Route::prefix('v1')->group(function () {
         });
 
         // Patients API Resource
+        Route::get('patients/address-suggestions', [PatientController::class, 'addressSuggestions']);
         Route::get('patients/import/template', [PatientImportController::class, 'template']);
         Route::post('patients/import/preview', [PatientImportController::class, 'preview'])->middleware('throttle:patient-import');
         Route::post('patients/import/{job}/preview', [PatientImportController::class, 'reinterpret'])->whereUuid('job');
@@ -289,6 +290,8 @@ Route::prefix('v1')->group(function () {
             Route::get('role-permissions', [ClinicRolePermissionController::class, 'index']);
             Route::put('role-permissions/{role}', [ClinicRolePermissionController::class, 'update']);
             Route::put('clinic/working-hours', [ClinicWorkingHoursController::class, 'update']);
+            Route::put('treatment-templates/{treatmentTemplate}/booking-default', [TreatmentTemplateController::class, 'setBookingDefault']);
+            Route::delete('treatment-templates/{treatmentTemplate}/booking-default', [TreatmentTemplateController::class, 'clearBookingDefault']);
             Route::middleware(EnsureClinicModule::using(ClinicModule::WHATSAPP))->group(function () {
                 Route::get('clinic/whatsapp', [ClinicWhatsappController::class, 'show']);
                 Route::post('clinic/whatsapp/connect', [ClinicWhatsappController::class, 'connect'])->middleware('throttle:10,1');

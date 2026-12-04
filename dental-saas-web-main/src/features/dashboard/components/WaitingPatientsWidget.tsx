@@ -304,7 +304,7 @@ export const WaitingPatientsWidget: React.FC = () => {
       <div className="flex flex-col justify-between gap-3 border-b border-gray-200 p-4 dark:border-gray-700 sm:flex-row sm:items-center">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-950/40 dark:text-brand-400">
-            <GroupIcon className="h-4 w-4 fill-current" />
+            <GroupIcon className="h-6 w-6 fill-current" />
           </div>
           <div className="min-w-0">
             <h3 className="text-base font-bold text-gray-900 dark:text-white">

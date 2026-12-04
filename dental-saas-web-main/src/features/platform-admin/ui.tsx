@@ -6,11 +6,11 @@ import ToothSpinner from "@/components/common/ToothSpinner";
 import Pagination from "@/components/tables/Pagination";
 import Badge from "@/components/ui/badge/Badge";
 import Button from "@/components/ui/button/Button";
-import { Modal } from "@/components/ui/modal";
 import { useLocale } from "@/hooks";
 import { getEnumLabel } from "@/lib/i18n/enums";
 import { formatDateTime, Locale } from "@/lib/i18n/formatters";
 import { PageMeta } from "./types";
+import { SelectMenu, type SelectMenuOption } from "@/components/form/SelectMenu";
 
 function statusLabel(value: string | boolean, locale: Locale): string {
   if (value === true || value === "active") return getEnumLabel("tenantStatus", "active", locale);
@@ -133,26 +133,76 @@ export function Tabs<T extends string>({
   );
 }
 
-export const dangerButtonClassName = "!bg-error-500 hover:!bg-error-600 active:!bg-error-700 disabled:!bg-error-300";
+export { ConfirmDialog, dangerButtonClassName } from "@/components/ui/confirm-dialog";
 
 export function Filters({ children }: { children: React.ReactNode }) {
   return <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">{children}</div>;
 }
 
+export const adminFieldClassName =
+  "h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+
 export function Field(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      {...props}
-      className={`h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${props.className ?? ""}`}
-    />
-  );
+  return <input {...props} className={`${adminFieldClassName} ${props.className ?? ""}`} />;
 }
 
-export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+function optionText(node: React.ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(optionText).join("");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return optionText(node.props.children);
+  return "";
+}
+
+function optionsFromChildren(children: React.ReactNode): SelectMenuOption[] {
+  const options: SelectMenuOption[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child) || child.type !== "option") return;
+    const props = child.props as { value?: string | number; disabled?: boolean; children?: React.ReactNode };
+    options.push({
+      value: props.value == null ? "" : String(props.value),
+      label: optionText(props.children).trim(),
+      disabled: props.disabled,
+    });
+  });
+  return options;
+}
+
+export function Select({
+  value,
+  defaultValue,
+  onChange,
+  children,
+  disabled,
+  required,
+  id,
+  name,
+  className,
+  "aria-label": ariaLabel,
+}: {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  children?: React.ReactNode;
+  disabled?: boolean;
+  required?: boolean;
+  id?: string;
+  name?: string;
+  className?: string;
+  "aria-label"?: string;
+}) {
   return (
-    <select
-      {...props}
-      className={`h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${props.className ?? ""}`}
+    <SelectMenu
+      value={value}
+      defaultValue={typeof defaultValue === "string" ? defaultValue : undefined}
+      onChange={onChange ?? (() => {})}
+      options={optionsFromChildren(children)}
+      disabled={disabled}
+      required={required}
+      id={id}
+      name={name}
+      className={className}
+      aria-label={ariaLabel}
     />
   );
 }
@@ -167,47 +217,6 @@ export function Pager({ meta, onPage }: { meta: PageMeta | null; onPage: (page: 
       </p>
       <Pagination currentPage={meta.current_page} totalPages={meta.last_page} onPageChange={onPage} />
     </div>
-  );
-}
-
-export function ConfirmDialog({
-  open,
-  title,
-  warning,
-  confirmLabel,
-  busy,
-  tone = "danger",
-  onConfirm,
-  onClose,
-}: {
-  open: boolean;
-  title: string;
-  warning: string;
-  confirmLabel: string;
-  busy?: boolean;
-  tone?: "danger" | "primary";
-  onConfirm: () => void;
-  onClose: () => void;
-}) {
-  const { t } = useLocale();
-  return (
-    <Modal isOpen={open} onClose={onClose} className="max-w-md p-5 sm:p-6">
-      <h3 className="pe-12 text-lg font-semibold text-gray-800 dark:text-white">{title}</h3>
-      <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{warning}</p>
-      <div className="mt-5 flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
-          {t("common.cancel", "Cancel")}
-        </Button>
-        <Button
-          size="sm"
-          onClick={onConfirm}
-          disabled={busy}
-          className={tone === "danger" ? dangerButtonClassName : undefined}
-        >
-          {busy ? t("platformAdmin.working", "Working...") : confirmLabel}
-        </Button>
-      </div>
-    </Modal>
   );
 }
 

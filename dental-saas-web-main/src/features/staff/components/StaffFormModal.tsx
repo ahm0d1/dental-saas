@@ -15,6 +15,7 @@ import {
   WORKING_DAY_KEYS,
   WorkingDayKey,
 } from "../constants/workingDays";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 interface StaffFormModalProps {
   isOpen: boolean;
@@ -248,30 +249,30 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
             required
             error={fieldErrors.role}
           >
-            <select
+            <SelectMenu
+              aria-label={t("staff.role", "Staff Role")}
               value={role}
-              onChange={(e) => handleRoleChange(e.target.value as StaffAssignableRole)}
-              className="w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden"
-            >
-              <option value="doctor">{t("enums.role.doctor", "Doctor")}</option>
-              <option value="receptionist">
-                {t("enums.role.receptionist", "Receptionist")}
-              </option>
-            </select>
+              onChange={(next) => handleRoleChange(next as StaffAssignableRole)}
+              options={[
+                { value: "doctor", label: t("enums.role.doctor", "Doctor") },
+                { value: "receptionist", label: t("enums.role.receptionist", "Receptionist") },
+              ]}
+            />
           </FormField>
 
           <FormField
             label={t("staff.locale", "Preferred Language")}
             error={fieldErrors.locale}
           >
-            <select
+            <SelectMenu
+              aria-label={t("staff.locale", "Preferred Language")}
               value={locale}
-              onChange={(e) => setLocale(e.target.value as "en" | "ar")}
-              className="w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden"
-            >
-              <option value="en">{t("staff.english", "English")}</option>
-              <option value="ar">{t("staff.arabic", "Arabic (العربية)")}</option>
-            </select>
+              onChange={(next) => setLocale(next as "en" | "ar")}
+              options={[
+                { value: "en", label: t("staff.english", "English") },
+                { value: "ar", label: t("staff.arabic", "Arabic (العربية)") },
+              ]}
+            />
           </FormField>
         </div>
 

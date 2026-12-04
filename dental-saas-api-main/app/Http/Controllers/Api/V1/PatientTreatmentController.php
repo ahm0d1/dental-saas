@@ -17,6 +17,7 @@ use App\Models\TreatmentSession;
 use App\Models\User;
 use App\Services\PatientTreatmentService;
 use App\Support\Tenancy\CurrentTenant;
+use App\Support\ToothNumber;
 use App\Support\Validation\MoneyAmountRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -140,7 +141,7 @@ class PatientTreatmentController extends Controller
     {
         $data = $request->validate([
             'teeth' => ['required', 'array', 'min:1'],
-            'teeth.*.tooth_number' => ['required', 'string', 'regex:/^[1-4][1-8]$/'],
+            'teeth.*.tooth_number' => ['required', 'string', 'regex:'.ToothNumber::PATTERN],
             'teeth.*.status' => ['sometimes', Rule::enum(TreatmentToothStatus::class)],
             'teeth.*.price' => MoneyAmountRules::wholeUnitSometimes(),
         ]);
@@ -182,7 +183,7 @@ class PatientTreatmentController extends Controller
                 Rule::exists('users', 'id')->where('tenant_id', app(CurrentTenant::class)->id()),
             ],
             'tooth_numbers' => ['sometimes', 'array'],
-            'tooth_numbers.*' => ['string', 'regex:/^[1-4][1-8]$/'],
+            'tooth_numbers.*' => ['string', 'regex:'.ToothNumber::PATTERN],
             'scope_detail' => ['nullable', 'string', 'max:20'],
             'diagnosis' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
@@ -217,7 +218,7 @@ class PatientTreatmentController extends Controller
             'status' => ['sometimes', Rule::enum(TreatmentSessionStatus::class)],
             'notes' => ['nullable', 'string'],
             'tooth_numbers' => ['sometimes', 'array'],
-            'tooth_numbers.*' => ['string', 'regex:/^[1-4][1-8]$/'],
+            'tooth_numbers.*' => ['string', 'regex:'.ToothNumber::PATTERN],
         ]);
 
         $result = $this->patientTreatmentService->createSession($patientTreatment, $data, $request->user()->id);
@@ -244,7 +245,7 @@ class PatientTreatmentController extends Controller
             'status' => ['sometimes', Rule::enum(TreatmentSessionStatus::class)],
             'notes' => ['nullable', 'string'],
             'tooth_numbers' => ['sometimes', 'array'],
-            'tooth_numbers.*' => ['string', 'regex:/^[1-4][1-8]$/'],
+            'tooth_numbers.*' => ['string', 'regex:'.ToothNumber::PATTERN],
         ]);
 
         $result = $this->patientTreatmentService->updateSession($treatmentSession, $data, $request->user()->id);
@@ -297,7 +298,7 @@ class PatientTreatmentController extends Controller
             'dentist_id' => ['prohibited'],
             'doctor_id' => ['prohibited'],
             'tooth_numbers' => ['sometimes', 'array'],
-            'tooth_numbers.*' => ['string', 'regex:/^[1-4][1-8]$/'],
+            'tooth_numbers.*' => ['string', 'regex:'.ToothNumber::PATTERN],
             'scope_detail' => ['nullable', 'string', 'max:20'],
             'diagnosis' => ['nullable', 'string'],
             'clinical_status' => ['prohibited'],

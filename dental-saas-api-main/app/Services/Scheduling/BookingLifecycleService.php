@@ -39,6 +39,7 @@ class BookingLifecycleService
         private readonly AvailabilityService $availability,
         private readonly ClinicWorkingHoursService $hours,
         private readonly WorkingMinutes $workingMinutes,
+        private readonly ClinicDowntime $downtime,
     ) {}
 
     /**
@@ -155,12 +156,14 @@ class BookingLifecycleService
         }
 
         return DB::transaction(function () use ($appointment, $doctorId, $startUtc, $durationMinutes): Appointment {
+            // Phone-day and doctor locks before the row lock, the order every
+            // booking path uses (the overlap trigger takes the doctor lock too).
+            $this->guardPhoneDay($appointment, $doctorId, $startUtc);
+
             $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== AppointmentStatus::PENDING_CONFIRMATION) {
                 throw ValidationException::withMessages(['status' => [__('errors.booking_already_handled')]]);
             }
-
-            $this->guardPhoneDay($locked, $doctorId, $startUtc);
 
             $this->availability->assertAvailableAfterLock(
                 tenantId: (string) $locked->tenant_id,
@@ -184,7 +187,7 @@ class BookingLifecycleService
             ]);
 
             return $locked->refresh();
-        });
+        }, 3);
     }
 
     /**
@@ -265,7 +268,12 @@ class BookingLifecycleService
         }
 
         return DB::transaction(function () use ($appointment, $actor, $patientId, $createNew, $candidates, $type): Appointment {
-            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            // Confirming turns the row into a scheduled visit, and the overlap
+            // trigger then takes the doctor lock: take it before the row lock.
+            $locked = $this->availability->lockDoctorThenAppointment(
+                (string) $appointment->id,
+                $appointment->doctor_id !== null ? (string) $appointment->doctor_id : null,
+            );
             if ($locked->status !== AppointmentStatus::PENDING_CONFIRMATION) {
                 throw ValidationException::withMessages([
                     'status' => [__('errors.booking_already_handled')],
@@ -304,7 +312,7 @@ class BookingLifecycleService
             });
 
             return $locked->refresh();
-        });
+        }, 3);
     }
 
     public function cancel(Appointment $appointment, ?User $actor, string $by, ?string $reason = null): Appointment
@@ -353,7 +361,7 @@ class BookingLifecycleService
                 ]);
             }
 
-            $this->closeOpenRequests($appointment, 'cancelled', $actor);
+            $this->closeOpenRescheduleRequests($locked, 'cancelled', $actor);
             $this->audit((string) $appointment->tenant_id, $actor ? 'user' : 'patient', $actor?->id, 'booking.cancelled', $appointment->id, [
                 'appointment_id' => $appointment->id,
             ]);
@@ -382,21 +390,24 @@ class BookingLifecycleService
     public function expireDue(): int
     {
         $count = 0;
-        $ids = Appointment::query()
+        // One read for the batch; each row is re-checked in its own transaction below.
+        $rows = Appointment::query()
             ->withoutGlobalScope('tenant')
             ->where('status', AppointmentStatus::PENDING_CONFIRMATION->value)
             ->where('pending_expires_at', '<=', now())
             ->orderBy('pending_expires_at')
             ->limit(100)
-            ->pluck('id');
+            ->get(['id', 'tenant_id', 'doctor_id']);
 
-        foreach ($ids as $id) {
-            $row = Appointment::query()->withoutGlobalScope('tenant')->find($id);
-            if ($row === null) {
-                continue;
-            }
+        foreach ($rows as $row) {
             $expired = TenantContext::run((string) $row->tenant_id, function () use ($row): bool {
                 return DB::transaction(function () use ($row): bool {
+                    // Expiring is a status change: the overlap trigger takes the
+                    // doctor lock after the row lock unless we hold it first.
+                    if ($row->doctor_id !== null) {
+                        $this->availability->lockDoctor((string) $row->doctor_id);
+                    }
+
                     $updated = Appointment::query()
                         ->withoutGlobalScope('tenant')
                         ->whereKey($row->id)
@@ -443,6 +454,17 @@ class BookingLifecycleService
 
         return DB::transaction(function () use ($appointment, $doctorId, $startUtc, $durationMinutes, $expires): RescheduleRequest {
             $this->guardPhoneDay($appointment, $doctorId, $startUtc);
+
+            // Checked again on the locked row: staff may have cancelled or checked the
+            // visit in, or another request may have been opened, since the checks above.
+            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== AppointmentStatus::SCHEDULED) {
+                throw ValidationException::withMessages(['status' => [__('errors.booking_already_handled')]]);
+            }
+            if ($this->openRequest($locked) !== null) {
+                throw ValidationException::withMessages(['status' => [__('errors.reschedule_limit')]]);
+            }
+
             $this->availability->assertAvailableAfterLock(
                 tenantId: (string) $appointment->tenant_id,
                 doctorId: $doctorId,
@@ -487,19 +509,45 @@ class BookingLifecycleService
         });
     }
 
+    /**
+     * Lock order, as in every booking path: phone-day, doctor, appointment, then the
+     * appointment's reschedule requests (cancel() locks the appointment before them too).
+     */
     public function approveReschedule(RescheduleRequest $request, User $actor): Appointment
     {
-        return DB::transaction(function () use ($request, $actor): Appointment {
-            $locked = RescheduleRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
-            if ($locked->status !== 'pending' || $locked->expires_at->lte(now())) {
-                $this->releaseHold($locked);
-                $locked->update(['status' => 'expired', 'decided_at' => now(), 'decided_by' => $actor->id]);
-                throw ValidationException::withMessages(['status' => [__('errors.booking_expired')]]);
+        if ($request->status !== 'pending') {
+            throw ValidationException::withMessages(['status' => [__('errors.booking_already_handled')]]);
+        }
+
+        $outcome = DB::transaction(function () use ($request, $actor): Appointment|string {
+            // A status never returns to scheduled, so an appointment that is not scheduled
+            // now will not be once locked: it needs no phone-day or doctor lock.
+            $current = Appointment::query()->findOrFail($request->appointment_id);
+            if ($current->status === AppointmentStatus::SCHEDULED) {
+                $this->guardPhoneDay($current, (string) $request->doctor_id, $request->starts_at->copy());
             }
 
-            $appointment = Appointment::query()->whereKey($locked->appointment_id)->lockForUpdate()->firstOrFail();
+            $appointment = Appointment::query()->whereKey($request->appointment_id)->lockForUpdate()->firstOrFail();
+            $locked = RescheduleRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'pending') {
+                return 'errors.booking_already_handled';
+            }
+
+            // Closed here and committed: throwing would roll the closing back.
+            if ($locked->expires_at->lte(now())) {
+                $this->closeRequest($locked, 'expired', $actor);
+
+                return 'errors.booking_expired';
+            }
+
+            if ($appointment->status !== AppointmentStatus::SCHEDULED) {
+                $this->closeRequest($locked, 'cancelled', $actor);
+
+                return 'errors.booking_already_handled';
+            }
+
             $minutes = (int) abs($locked->starts_at->diffInMinutes($locked->ends_at));
-            $this->guardPhoneDay($appointment, (string) $locked->doctor_id, $locked->starts_at->copy());
             $this->releaseHold($locked);
             $this->availability->assertAvailableAfterLock(
                 tenantId: (string) $appointment->tenant_id,
@@ -527,7 +575,13 @@ class BookingLifecycleService
             });
 
             return $appointment->refresh();
-        });
+        }, 3);
+
+        if (is_string($outcome)) {
+            throw ValidationException::withMessages(['status' => [__($outcome)]]);
+        }
+
+        return $outcome;
     }
 
     public function rejectReschedule(RescheduleRequest $request, User $actor): RescheduleRequest
@@ -678,7 +732,7 @@ class BookingLifecycleService
     {
         $settings = ClinicBookingSetting::query()->first();
         $minutes = (int) ($settings->reschedule_hold_working_minutes ?? 30);
-        $expiry = $this->workingMinutes->add(now(), $minutes, $this->schedule($tenantId), $this->timezone($tenantId), $this->closures($tenantId), $this->breaks($tenantId));
+        $expiry = $this->workingMinutes->add(now(), $minutes, $this->schedule($tenantId), $this->timezone($tenantId), $this->downtime->closures($tenantId), $this->downtime->breaks($tenantId));
         $cap = $originalStart->lt($newStart) ? $originalStart->copy() : $newStart->copy();
 
         return $expiry->greaterThan($cap) ? $cap : $expiry;
@@ -710,45 +764,6 @@ class BookingLifecycleService
         return (string) ($settings->timezone ?? $this->hours->clinicTimezone());
     }
 
-    /**
-     * @return list<array{starts_on: string, ends_on: string}>
-     */
-    private function closures(string $tenantId): array
-    {
-        if (! SchemaColumns::has('clinic_closures', 'id')) {
-            return [];
-        }
-
-        return DB::table('clinic_closures')
-            ->where('tenant_id', $tenantId)
-            ->get(['starts_on', 'ends_on'])
-            ->map(fn ($row): array => [
-                'starts_on' => (string) $row->starts_on,
-                'ends_on' => (string) $row->ends_on,
-            ])
-            ->all();
-    }
-
-    /**
-     * @return list<array{weekday: string, start: string, end: string}>
-     */
-    private function breaks(string $tenantId): array
-    {
-        if (! SchemaColumns::has('clinic_breaks', 'id')) {
-            return [];
-        }
-
-        return DB::table('clinic_breaks')
-            ->where('tenant_id', $tenantId)
-            ->get(['weekday', 'start_time', 'end_time'])
-            ->map(fn ($row): array => [
-                'weekday' => (string) $row->weekday,
-                'start' => (string) $row->start_time,
-                'end' => (string) $row->end_time,
-            ])
-            ->all();
-    }
-
     private function openRequest(Appointment $appointment): ?RescheduleRequest
     {
         return RescheduleRequest::query()
@@ -757,20 +772,30 @@ class BookingLifecycleService
             ->first();
     }
 
-    private function closeOpenRequests(Appointment $appointment, string $status, ?User $actor): void
+    /**
+     * Closes the appointment's pending reschedule requests and frees the slots they hold.
+     * Call it with the appointment row locked: requests are locked after their appointment.
+     */
+    public function closeOpenRescheduleRequests(Appointment $appointment, string $status, ?User $actor): void
     {
         $open = RescheduleRequest::query()
             ->where('appointment_id', $appointment->id)
             ->where('status', 'pending')
+            ->lockForUpdate()
             ->get();
         foreach ($open as $request) {
-            $this->releaseHold($request);
-            $request->update([
-                'status' => $status,
-                'decided_at' => now(),
-                'decided_by' => $actor?->id,
-            ]);
+            $this->closeRequest($request, $status, $actor);
         }
+    }
+
+    private function closeRequest(RescheduleRequest $request, string $status, ?User $actor): void
+    {
+        $this->releaseHold($request);
+        $request->update([
+            'status' => $status,
+            'decided_at' => now(),
+            'decided_by' => $actor?->id,
+        ]);
     }
 
     private function releaseHold(RescheduleRequest $request): void

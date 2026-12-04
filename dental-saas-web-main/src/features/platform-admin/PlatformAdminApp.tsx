@@ -79,7 +79,7 @@ export function PlatformAdminApp({ children }: { children: React.ReactNode }) {
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 dark:bg-gray-900">
-        <p className="text-sm text-error-600">{error || t("platformAdmin.sessionError", "Unable to verify the platform session.")}</p>
+        <p className="text-sm text-error-600 dark:text-error-400">{error || t("platformAdmin.sessionError", "Unable to verify the platform session.")}</p>
       </div>
     );
   }
@@ -108,7 +108,7 @@ export function PlatformAdminApp({ children }: { children: React.ReactNode }) {
         <aside className="border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 lg:w-64 lg:border-b-0 lg:border-e">
           <div className="px-5 py-5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{t("platformAdmin.platform", "Platform")}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">{t("platformAdmin.platform", "Platform")}</p>
               <div className="flex shrink-0 gap-2">
                 <LanguageSwitcher />
                 <ThemeToggleButton />

@@ -335,6 +335,7 @@ export default function PatientProfilePage({ params }: { params: Promise<{ id: s
           toothNotes={toothNotesQuery.data ?? []}
           onRefresh={refreshOdontogramPanel}
           chartMaxWidthPx={360}
+          patientAge={patient ? (patient.age ?? null) : undefined}
         />
       )}
 

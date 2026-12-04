@@ -2,7 +2,7 @@
 
 import React from "react";
 import { formatCalendarDate } from "@/features/lab-works/utils/labWorkDates";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useLocale } from "@/hooks";
 import { TreasuryStatus } from "../types";
 
@@ -21,7 +21,7 @@ export function OwnerAttentionBanner({ status, onSelectDate }: OwnerAttentionBan
   const handover = status.pending_handover;
   if (counts.length === 0 && unreviewed.length === 0 && !handover) return null;
 
-  const handedAt = handover ? clinicDateAndTimeFromIso(handover.handed_at, status.timezone)?.time ?? "" : "";
+  const handedAt = handover ? clinicTimeLabel(handover.handed_at, status.timezone, locale === "ar") : "";
 
   return (
     <section

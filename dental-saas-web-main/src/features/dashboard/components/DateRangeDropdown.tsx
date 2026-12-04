@@ -1,6 +1,7 @@
 import React from 'react';
 import { DateRange } from '@/types';
 import { useLocale } from '@/hooks';
+import { SelectMenu } from '@/components/form/SelectMenu';
 
 interface DateRangeDropdownProps {
   value: DateRange;
@@ -25,18 +26,16 @@ export const DateRangeDropdown: React.FC<DateRangeDropdownProps> = ({
 
   return (
     <div className="relative inline-block text-start">
-      <select
+      <SelectMenu
         value={value}
-        onChange={(e) => onChange(e.target.value as DateRange)}
+        onChange={(next) => onChange(next as DateRange)}
         disabled={disabled}
-        className="block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 py-1.5 ps-3 pe-8 text-xs font-medium text-gray-700 dark:text-gray-200 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:bg-gray-50 dark:disabled:bg-gray-900 disabled:text-gray-400 cursor-pointer transition-colors"
-      >
-        {DATE_RANGE_OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {t(`dateRange.${opt.key}`, opt.label)}
-          </option>
-        ))}
-      </select>
+        className="h-8 w-auto text-xs font-medium"
+        options={DATE_RANGE_OPTIONS.map((opt) => ({
+          value: opt.value,
+          label: t(`dateRange.${opt.key}`, opt.label),
+        }))}
+      />
     </div>
   );
 };

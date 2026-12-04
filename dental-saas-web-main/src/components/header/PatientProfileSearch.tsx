@@ -132,7 +132,7 @@ export const PatientProfileSearch: React.FC = () => {
       >
         <svg
           className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-            focused ? "text-brand-500" : "text-gray-400"
+            focused ? "text-brand-500 dark:text-brand-400" : "text-gray-400"
           }`}
           viewBox="0 0 24 24"
           fill="none"

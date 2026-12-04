@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppointmentFormModal } from "./AppointmentFormModal";
@@ -96,5 +96,19 @@ describe("AppointmentFormModal", () => {
 
     expect(duration).toHaveValue(60);
     expect(fee).toHaveValue(175);
+  });
+
+  it("attaches the date picker calendar to the date input", async () => {
+    renderModal();
+
+    const dateInput = await waitFor(() => {
+      const el = document.querySelector<HTMLInputElement & { _flatpickr?: unknown }>(
+        'input[id^="appt-date-"]'
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+
+    expect(dateInput._flatpickr).toBeDefined();
   });
 });

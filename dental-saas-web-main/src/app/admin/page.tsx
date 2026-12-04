@@ -60,7 +60,7 @@ export default function PlatformDashboardPage() {
               {data.recent_clinics.map((clinic) => (
                 <li key={clinic.id} className="flex items-center justify-between gap-3 py-3">
                   <div>
-                    <Link href={`/admin/clinics/${clinic.id}`} className="font-medium text-brand-600">{clinic.name}</Link>
+                    <Link href={`/admin/clinics/${clinic.id}`} className="font-medium text-brand-600 dark:text-brand-400">{clinic.name}</Link>
                     <p className="text-xs text-gray-500">{t("platformAdmin.clinicCreatedLine", "{subdomain} · {created}").replace("{subdomain}", clinic.subdomain).replace("{created}", formatWhen(clinic.created_at, locale))}</p>
                   </div>
                   <StatusBadge value={clinic.status} />

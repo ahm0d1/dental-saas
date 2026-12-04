@@ -14,6 +14,8 @@ use App\Import\Xlsx\XlsxWriter;
 use App\Models\AuditLog;
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\PersonName;
+use App\Support\Phone\EgyptMobile;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -54,9 +56,11 @@ final class PatientImportService
                 ['Age can be years (22 or 22 years old) or a date of birth (2000-12-01 or 1/12/2000).'],
                 ['Gender is Male or Female (ذكر or أنثى).'],
                 ['Phone is one Egyptian mobile, for example 01012345678.'],
+                ['Family members may share one mobile. A row is skipped only when the same name and mobile are already registered.'],
                 ['استخدم ورقة Users. ورقة التعليمات هذه لا تُستورد.'],
                 ['الأعمدة: الاسم، رقم الهاتف، العنوان، العمر، الجنس. الأعمدة الأخرى تُتجاهل.'],
                 ['الجنس: ذكر أو أنثى.'],
+                ['يمكن لأفراد الأسرة استخدام نفس رقم المحمول. لا يُتخطى الصف إلا إذا كان نفس الاسم ونفس الرقم مسجّلين بالفعل.'],
             ],
         );
     }
@@ -342,27 +346,25 @@ final class PatientImportService
         return Carbon::now((string) config('clinic.timezone', 'Africa/Cairo'))->toDateString();
     }
 
+    /**
+     * A row is already registered when a patient has the same mobile and the same name.
+     * The same mobile under another name is a family member: the row is imported with a note.
+     */
     private function markExisting(ParsedSheet $sheet): ParsedSheet
     {
-        $phones = [];
+        $e164s = [];
 
         foreach ($sheet->rows as $row) {
-            if ($row->status() === 'valid' && is_string($row->phone) && $row->phone !== '') {
-                $phones[$row->phone] = true;
+            if ($row->status() === 'valid' && $row->phoneE164 !== null) {
+                $e164s[$row->phoneE164] = true;
             }
         }
 
-        if ($phones === []) {
+        if ($e164s === []) {
             return $sheet;
         }
 
-        $existing = [];
-
-        foreach (array_chunk(array_keys($phones), 500) as $chunk) {
-            foreach (Patient::query()->whereIn('phone', $chunk)->pluck('phone') as $phone) {
-                $existing[(string) $phone] = true;
-            }
-        }
+        $existing = $this->existingNamesByPhone(array_keys($e164s));
 
         if ($existing === []) {
             return $sheet;
@@ -371,12 +373,72 @@ final class PatientImportService
         $rows = [];
 
         foreach ($sheet->rows as $row) {
-            $rows[] = $row->status() === 'valid' && isset($existing[(string) $row->phone])
-                ? $row->withDuplicate(null, true)
-                : $row;
+            $names = $row->status() === 'valid' && $row->phoneE164 !== null && $row->fullName !== null
+                ? ($existing[$row->phoneE164] ?? [])
+                : [];
+
+            if ($names === []) {
+                $rows[] = $row;
+
+                continue;
+            }
+
+            if (isset($names[PersonName::normalize($row->fullName)])) {
+                $rows[] = $row->withDuplicate(null, true);
+
+                continue;
+            }
+
+            $rows[] = $row->withWarning(new RowIssue(
+                $row->rowNumber,
+                'Phone',
+                $row->rawPhone,
+                'phone_shared_existing',
+                true,
+                ['names' => implode('، ', array_slice(array_values($names), 0, 3))],
+            ), ['phone_shared_in_file']);
         }
 
         return $sheet->withRows($rows);
+    }
+
+    /**
+     * Patients stored before phone_e164 existed may have no e164 and a phone typed
+     * as 1012345678 or +201012345678, so every spelling of each mobile is looked up.
+     *
+     * @param  list<string>  $e164s
+     * @return array<string, array<string, string>> e164 => normalized name => stored name
+     */
+    private function existingNamesByPhone(array $e164s): array
+    {
+        $existing = [];
+
+        foreach (array_chunk($e164s, 250) as $chunk) {
+            $spellings = [];
+
+            foreach ($chunk as $e164) {
+                $national = substr($e164, 3);
+                array_push($spellings, '0'.$national, $national, $e164, '20'.$national);
+            }
+
+            $patients = Patient::query()
+                ->where(function ($query) use ($chunk, $spellings): void {
+                    $query->whereIn('phone_e164', $chunk)->orWhereIn('phone', $spellings);
+                })
+                ->get(['full_name', 'phone', 'phone_e164']);
+
+            foreach ($patients as $patient) {
+                $e164 = $patient->phone_e164 ?? EgyptMobile::tryNormalize($patient->phone);
+
+                if ($e164 === null) {
+                    continue;
+                }
+
+                $existing[$e164][PersonName::normalize((string) $patient->full_name)] = (string) $patient->full_name;
+            }
+        }
+
+        return $existing;
     }
 
     /**

@@ -72,6 +72,7 @@ class AvailabilityService
                 'scheduled_at < ? AND (scheduled_at + (duration_minutes * interval \'1 minute\')) > ?',
                 [$newEnd, $scheduledAt]
             )
+            ->tap(fn ($query) => $this->endsAfter($query, $scheduledAt))
             ->exists();
 
         return $exists ? __('errors.patient_slot_taken') : null;
@@ -106,6 +107,13 @@ class AvailabilityService
             ]);
         }
 
+        // Two bookings of the same patient with two different doctors take two
+        // different doctor locks: the patient lock makes them wait for each other.
+        // The portal placeholder is shared by every portal booking, so it is skipped.
+        if (! ($portalPath && $this->isPortalPlaceholder($patientId))) {
+            $this->lockPatient($patientId);
+        }
+
         $patientMessage = $this->patientConflictMessage(
             $tenantId,
             $patientId,
@@ -135,6 +143,45 @@ class AvailabilityService
         DB::select('select pg_advisory_xact_lock(hashtext(?::text))', [$doctorId]);
     }
 
+    /**
+     * Always taken after the doctor lock (and after the appointment row lock when
+     * the caller holds one), so two slot changes cannot wait on each other in a cycle.
+     */
+    public function lockPatient(string $patientId): void
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new \RuntimeException('The patient slot lock must run inside a database transaction.');
+        }
+
+        DB::select('select pg_advisory_xact_lock(hashtext(?::text))', ['patient:'.$patientId]);
+    }
+
+    /**
+     * Doctor lock first, then the appointment row. The overlap trigger takes the
+     * doctor lock on every slot or status change, so a path that locked the row
+     * first and the doctor second could deadlock with a booking or a reschedule.
+     *
+     * $doctorId is the doctor the row will have after the change. When the row
+     * already has another doctor and the caller is not moving it, someone changed
+     * it in between: reject rather than lock a second doctor after the row.
+     */
+    public function lockDoctorThenAppointment(string $appointmentId, ?string $doctorId, bool $doctorChanging = false): Appointment
+    {
+        if ($doctorId !== null && $doctorId !== '') {
+            $this->lockDoctor($doctorId);
+        }
+
+        $locked = Appointment::query()->whereKey($appointmentId)->lockForUpdate()->firstOrFail();
+
+        if (! $doctorChanging && (string) $locked->doctor_id !== (string) $doctorId) {
+            throw ValidationException::withMessages([
+                'status' => [__('errors.appointment_changed')],
+            ]);
+        }
+
+        return $locked;
+    }
+
     private function doctorAppointmentOverlaps(
         string $tenantId,
         string $doctorId,
@@ -153,7 +200,22 @@ class AvailabilityService
                 'scheduled_at < ? AND (scheduled_at + (duration_minutes * interval \'1 minute\')) > ?',
                 [$newEnd, $scheduledAt]
             )
+            ->tap(fn ($query) => $this->endsAfter($query, $scheduledAt))
             ->exists();
+    }
+
+    /**
+     * Same rows as the duration check above (end_at is kept equal to scheduled_at +
+     * duration by the sync_appointment_end_at trigger), written so the
+     * (tenant_id, doctor_id|patient_id, end_at) indexes skip the finished history.
+     * end_at is timestamptz and scheduled_at is UTC wall time, hence AT TIME ZONE.
+     */
+    private function endsAfter($query, Carbon $start): void
+    {
+        $query->whereRaw(
+            "end_at > (?::timestamp AT TIME ZONE 'UTC')",
+            [$start->copy()->utc()->format('Y-m-d H:i:s')]
+        );
     }
 
     private function holdConflictMessage(string $doctorId, Carbon $scheduledAt, int $durationMinutes): ?string

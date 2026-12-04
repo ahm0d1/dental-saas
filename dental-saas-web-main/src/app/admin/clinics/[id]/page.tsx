@@ -15,6 +15,7 @@ import Button from "@/components/ui/button/Button";
 import { Modal } from "@/components/ui/modal";
 import { useLocale, useToast } from "@/hooks";
 import { getEnumLabel } from "@/lib/i18n/enums";
+import Checkbox from "@/components/form/input/Checkbox";
 
 type FieldErrors = Record<string, string[]>;
 type ClinicTab = "overview" | "members" | "settings" | "subscription" | "access";
@@ -90,10 +91,11 @@ export default function ClinicDetailPage() {
   useEffect(() => {
     if (userQuery.trim().length < 2) return;
     const timer = setTimeout(() => {
-      platformApi.users({ search: userQuery, per_page: 8 }).then((result) => setUserChoices(result.items)).catch(() => setUserChoices([]));
+      // Only this clinic's users: a role cannot be added in a clinic other than the user's own.
+      platformApi.users({ search: userQuery, clinic_id: id, per_page: 8 }).then((result) => setUserChoices(result.items)).catch(() => setUserChoices([]));
     }, 300);
     return () => clearTimeout(timer);
-  }, [userQuery]);
+  }, [userQuery, id]);
 
   const reject = (err: unknown, fallback: string, setErrors: (errors: FieldErrors) => void) => {
     if (err instanceof PlatformApiError && err.status === 422 && err.errors && Object.keys(err.errors).length > 0) {
@@ -153,7 +155,7 @@ export default function ClinicDetailPage() {
       setUserQuery("");
       setExistingUserId("");
       setUserChoices([]);
-      toast.success(t("platformAdmin.roleAddedUnchanged", "Role added. Their roles in other clinics were left unchanged."));
+      toast.success(t("platformAdmin.roleAdded", "Role added."));
       load();
     } catch (err: unknown) {
       reject(err, t("platformAdmin.couldNotAddRole", "Could not add this role."), setExistingErrors);
@@ -320,7 +322,7 @@ export default function ClinicDetailPage() {
                       .replace("{roles}", roleList(owner.roles))
                       .replace("{status}", status);
                     const nameNode = owner.user
-                      ? <Link className="text-brand-600" href={`/admin/users/${owner.user.id}`}>{owner.user.name}</Link>
+                      ? <Link className="text-brand-600 dark:text-brand-400" href={`/admin/users/${owner.user.id}`}>{owner.user.name}</Link>
                       : t("platformAdmin.missingUser", "Missing user");
                     return <li key={owner.membership_id}>{phraseWithName(summary, nameNode)}</li>;
                   })}
@@ -337,7 +339,7 @@ export default function ClinicDetailPage() {
                   {members.map((member) => {
                     const summary = t("platformAdmin.memberSummary", "{name} · {roles}").replace("{roles}", roleList(member.effective_roles));
                     const nameNode = member.user
-                      ? <Link className="text-brand-600" href={`/admin/users/${member.user.id}`}>{member.user.name}</Link>
+                      ? <Link className="text-brand-600 dark:text-brand-400" href={`/admin/users/${member.user.id}`}>{member.user.name}</Link>
                       : t("platformAdmin.missingUser", "Missing user");
                     return (
                       <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -363,7 +365,7 @@ export default function ClinicDetailPage() {
                   <Field type="password" placeholder={t("platformAdmin.password", "Password")} value={ownerPassword} onChange={(event) => setOwnerPassword(event.target.value)} required minLength={8} aria-label={t("platformAdmin.password", "Password")} />
                 </FormField>
                 <FormField label={t("platformAdmin.role", "Role")} error={personErrors.role}>
-                  <Select value={ownerRole} onChange={(event) => setOwnerRole(event.target.value)} aria-label={t("platformAdmin.role", "Role")}>
+                  <Select value={ownerRole} onChange={setOwnerRole} aria-label={t("platformAdmin.role", "Role")}>
                     {clinicRoles.map((role) => <option key={role} value={role}>{getEnumLabel("role", role, uiLocale)}</option>)}
                   </Select>
                 </FormField>
@@ -374,7 +376,7 @@ export default function ClinicDetailPage() {
                   <Field placeholder={t("platformAdmin.searchExistingUser", "Search an existing user")} value={userQuery} onChange={(event) => { setUserQuery(event.target.value); setExistingUserId(""); }} aria-label={t("platformAdmin.searchExistingUser", "Search an existing user")} />
                 </FormField>
                 <FormField label={t("platformAdmin.selectUser", "Select a user")} required error={existingErrors.user_id}>
-                  <Select value={existingUserId} onChange={(event) => setExistingUserId(event.target.value)} required aria-label={t("platformAdmin.selectUser", "Select a user")}>
+                  <Select value={existingUserId} onChange={setExistingUserId} required aria-label={t("platformAdmin.selectUser", "Select a user")}>
                     <option value="">{t("platformAdmin.selectUser", "Select a user")}</option>
                     {userChoices.map((person) => (
                       <option key={person.id} value={person.id}>
@@ -384,7 +386,7 @@ export default function ClinicDetailPage() {
                   </Select>
                 </FormField>
                 <FormField label={t("platformAdmin.role", "Role")} error={existingErrors.role}>
-                  <Select value={existingRole} onChange={(event) => setExistingRole(event.target.value)} aria-label={t("platformAdmin.role", "Role")}>
+                  <Select value={existingRole} onChange={setExistingRole} aria-label={t("platformAdmin.role", "Role")}>
                     {clinicRoles.map((role) => <option key={role} value={role}>{getEnumLabel("role", role, uiLocale)}</option>)}
                   </Select>
                 </FormField>
@@ -404,7 +406,7 @@ export default function ClinicDetailPage() {
                   <Field value={subdomain} onChange={(event) => setSubdomain(event.target.value)} required aria-label={t("platformAdmin.subdomain", "Clinic ID")} />
                 </FormField>
                 <FormField label={t("platformAdmin.locale", "Locale")} error={settingsErrors.locale}>
-                  <Select value={locale} onChange={(event) => setLocale(event.target.value)} aria-label={t("platformAdmin.locale", "Locale")}>
+                  <Select value={locale} onChange={setLocale} aria-label={t("platformAdmin.locale", "Locale")}>
                     {locale === "" && <option value="">{t("common.selectPlaceholder", "— Select —")}</option>}
                     {!knownLocale && <option value={locale}>{locale}</option>}
                     <option value="ar">{t("platformAdmin.localeAr", "Arabic")}</option>
@@ -521,12 +523,10 @@ export default function ClinicDetailPage() {
             />
           </FormField>
           <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
-            <input
-              type="checkbox"
-              className="mt-0.5"
+            <Checkbox
               checked={acknowledged}
               disabled={deleting}
-              onChange={(event) => setAcknowledged(event.target.checked)}
+              onChange={setAcknowledged}
             />
             <span>{t("platformAdmin.deleteAcknowledge", "I understand this deletion is permanent.")}</span>
           </label>

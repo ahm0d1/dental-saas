@@ -7,6 +7,7 @@ import { CLINIC_MODULES, type ClinicModule } from "@/lib/clinicModules";
 import { platformApi, PlatformApiError } from "./api";
 import type { ClinicSummary } from "./types";
 import { Panel } from "./ui";
+import Checkbox from "@/components/form/input/Checkbox";
 
 const MODULE_LABELS: Record<ClinicModule, string> = {
   inventory: "Inventory",
@@ -58,9 +59,7 @@ export function ClinicModulesPanel({ clinic, onSaved }: { clinic: ClinicSummary;
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {CLINIC_MODULES.map((module) => (
             <label key={module} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+              <Checkbox
                 checked={!disabled.includes(module)}
                 onChange={() => toggle(module)}
               />

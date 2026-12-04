@@ -253,6 +253,18 @@ class Invoice extends Model
             ->orderByDesc("{$table}.id");
     }
 
+    /**
+     * Paid, deducted and refunded sums in the same query, under the attribute
+     * names aggregate() reads, so remaining_amount needs no query per invoice.
+     */
+    public function scopeWithBalanceSums(Builder $query): Builder
+    {
+        return $query
+            ->withSum('payments as paid_amount', 'amount')
+            ->withSum('payments as deducted_amount', 'deduct_amount')
+            ->withSum('refunds as refunded_amount', 'amount');
+    }
+
     public function scopeByStatus(Builder $query, string $status): Builder
     {
         return $query->where('status', $status);

@@ -12,6 +12,7 @@ import { ToastProvider } from "@/context/ToastContext";
 import { QueryProvider } from "@/context/QueryProvider";
 import { BRAND_NAME } from "@/constants/branding";
 import { PageTitle } from "@/components/common/PageTitle";
+import { NumberInputWheelGuard } from "@/components/common/NumberInputWheelGuard";
 import { DEFAULT_OPEN_GRAPH, SITE_DESCRIPTION, SITE_URL } from "@/config/seo";
 
 const outfit = Outfit({
@@ -60,6 +61,7 @@ export default async function RootLayout({
       <body className={`${outfit.className} ${cairo.variable} dark:bg-gray-900`}>
         <LocaleProvider>
           <PageTitle />
+          <NumberInputWheelGuard />
           <ThemeProvider>
             {/* QueryProvider wraps AuthProvider so sign-out can clear the query cache. */}
             <QueryProvider>

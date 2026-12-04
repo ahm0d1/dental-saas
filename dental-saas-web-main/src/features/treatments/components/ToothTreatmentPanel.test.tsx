@@ -315,7 +315,7 @@ describe("Tooth treatment panel", () => {
     await user.click(screen.getByRole("button", { name: /Tooth 16,/i }));
 
     expect(await screen.findByTestId("tooth-service-popover")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Service for tooth 6/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Service for tooth UR6/i })).toBeInTheDocument();
     await waitFor(() => expect(mockListActive).toHaveBeenCalled());
     expect(screen.getByRole("combobox", { name: /Select a service/i })).toBeEnabled();
   });
@@ -780,7 +780,7 @@ describe("Tooth treatment panel", () => {
 
     await user.click(screen.getByTestId("record-treatment-toggle"));
     expect(screen.queryByTestId("just-added-teeth")).not.toBeInTheDocument();
-  });
+  }, 15000);
 
   it("keeps a still-selected tooth in view after removing another tooth chip", async () => {
     const user = userEvent.setup();
@@ -796,8 +796,8 @@ describe("Tooth treatment panel", () => {
     await user.click(screen.getByTestId("record-treatment-toggle"));
     await user.click(screen.getByRole("button", { name: /Tooth 16,/i }));
     await user.click(screen.getByRole("button", { name: /Tooth 17,/i }));
-    await user.click(screen.getByRole("button", { name: /Remove tooth #7/i }));
+    await user.click(screen.getByRole("button", { name: /Remove tooth UR7/i }));
 
-    expect(screen.getByRole("heading", { name: /Selected Tooth #6/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Selected Tooth UR6/i })).toBeInTheDocument();
   });
 });

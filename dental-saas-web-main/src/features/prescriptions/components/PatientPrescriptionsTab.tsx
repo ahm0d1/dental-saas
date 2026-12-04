@@ -12,6 +12,7 @@ import { PrescriptionFormModal } from "./PrescriptionFormModal";
 import { PrescriptionViewModal } from "./PrescriptionViewModal";
 import { canMutatePrescription } from "../utils/prescriptionAccess";
 import { notesPreview } from "../utils/prescriptionItems";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface PatientPrescriptionsTabProps {
   patientId: string;
@@ -25,6 +26,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
   appointmentId,
 }) => {
   const { t, formatDate, formatNumber } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const { user } = useAuth();
   const canWrite = useCan("prescription:write");
@@ -69,7 +71,11 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
   const forbiddenMessage = t("prescriptions.forbidden", "You can only change prescriptions you wrote.");
 
   const handleDelete = async (prescription: Prescription) => {
-    if (!confirm(t("prescriptions.deleteConfirm", "Delete this prescription?"))) return;
+    const ok = await confirm({
+      title: t("prescriptions.deleteConfirm", "Delete this prescription?"),
+      confirmLabel: t("common.delete", "Delete"),
+    });
+    if (!ok) return;
     try {
       await prescriptionsApi.deletePrescription(prescription.id);
       toast.success(t("prescriptions.deleteSuccess", "Prescription deleted"));
@@ -143,7 +149,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
                     setFormPrescription(item);
                     setIsFormOpen(true);
                   }}
-                  className="text-sm font-medium text-brand-600 hover:text-brand-700"
+                  className="text-sm font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
                 >
                   {t("prescriptions.edit", "Edit")}
                 </button>
@@ -164,6 +170,7 @@ export const PatientPrescriptionsTab: React.FC<PatientPrescriptionsTabProps> = (
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-gray-500 dark:text-gray-400">
           {t("prescriptions.subtitle", "Medicines prescribed for this patient.")}

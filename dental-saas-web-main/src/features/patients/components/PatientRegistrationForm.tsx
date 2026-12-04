@@ -15,6 +15,7 @@ import { patientsApi } from "../api/patientsApi";
 import { buildPatientPayload } from "../utils/patientFormPayload";
 import { BirthDateField, isBirthDateValidForSubmit } from "./BirthDateField";
 import { PhoneField } from "./PhoneField";
+import { AddressField } from "./AddressField";
 import {
   MedicalHistoryInput,
   medicalHistoryBadgeCount,
@@ -78,6 +79,7 @@ export const PatientRegistrationForm: React.FC<PatientRegistrationFormProps> = (
   // New patients start as "male" so one option is always selected; edits keep the saved value.
   const [gender, setGender] = useState<Gender | "">("male");
   const [address, setAddress] = useState("");
+  const [addressSuggestions, setAddressSuggestions] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
   const [whatsappOptOut, setWhatsappOptOut] = useState(false);
   const [allergies, setAllergies] = useState<string[]>([]);
@@ -95,6 +97,20 @@ export const PatientRegistrationForm: React.FC<PatientRegistrationFormProps> = (
   useEffect(() => {
     nameRef.current?.focus();
   }, [patient]);
+
+  // Suggestions are a convenience: if they fail to load, the field stays a plain input.
+  useEffect(() => {
+    let active = true;
+    patientsApi
+      .getAddressSuggestions()
+      .then((list) => {
+        if (active) setAddressSuggestions(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (patient) {
@@ -402,16 +418,12 @@ export const PatientRegistrationForm: React.FC<PatientRegistrationFormProps> = (
             error={fieldErrors.address}
             className="sm:col-span-2"
           >
-            <input
-              data-field="address"
-              type="text"
+            <AddressField
               required
-              maxLength={255}
-              autoComplete="street-address"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={setAddress}
+              suggestions={addressSuggestions}
               placeholder={t("patients.addressPlaceholder", "Street, building, city...")}
-              className={fieldInputClassName}
             />
           </FormField>
 

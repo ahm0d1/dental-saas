@@ -10,6 +10,7 @@ import { treatmentTemplatesApi } from "@/features/treatments/api/treatmentsApi";
 import { pickLocalizedTreatmentName } from "@/features/treatments/utils/localizedTreatmentName";
 import { useCan, useLocale, useToast } from "@/hooks";
 import { ApiError, apiEvents } from "@/lib/api";
+import { formatTimeAmPm } from "@/lib/dateUtils";
 import { queryKeys } from "@/lib/query/queryKeys";
 import { toWholeUnitAmount } from "@/lib/wholeUnitMoneyInput";
 import { waitlistApi } from "../api/waitlistApi";
@@ -29,6 +30,7 @@ export function WaitlistMatchesPrompt() {
   const slot = useFreedWaitlistSlot();
   const requeue = useWaitlistRequeuePrompt();
   const { t, locale, formatDateTime } = useLocale();
+  const isArabic = locale === "ar";
   const { toast } = useToast();
   const { timezone } = useClinicHours();
   const queryClient = useQueryClient();
@@ -104,7 +106,7 @@ export function WaitlistMatchesPrompt() {
 
   const slotLine = t("waitlist.matches.slot", "{date} at {time} · {minutes} min")
     .replace("{date}", formatCalendarDate(slot.date, locale))
-    .replace("{time}", slot.time)
+    .replace("{time}", formatTimeAmPm(slot.time, isArabic))
     .replace("{minutes}", String(slot.durationMinutes));
 
   return (
@@ -152,7 +154,7 @@ export function WaitlistMatchesPrompt() {
                     )}
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                       {waitlistDatesLabel(entry, locale, t)} ·{" "}
-                      <span dir={entry.time_from ? "ltr" : undefined}>{waitlistTimeLabel(entry, t)}</span>
+                      <span dir={entry.time_from ? "ltr" : undefined}>{waitlistTimeLabel(entry, locale, t)}</span>
                       {entry.treatment ? ` · ${pickLocalizedTreatmentName(entry.treatment, locale)}` : ""}
                     </p>
                     <p className="text-xs text-gray-400">
@@ -170,7 +172,7 @@ export function WaitlistMatchesPrompt() {
                       disabled={bookingId !== null}
                       className="shrink-0 rounded-lg bg-brand-500 px-3 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-60"
                     >
-                      {t("waitlist.matches.bookAt", "Book at {time}").replace("{time}", start)}
+                      {t("waitlist.matches.bookAt", "Book at {time}").replace("{time}", formatTimeAmPm(start, isArabic))}
                     </button>
                   )}
                 </div>
@@ -181,7 +183,7 @@ export function WaitlistMatchesPrompt() {
                       {t("waitlist.matches.bookConfirm", "Book {name} on {date} at {time}?")
                         .replace("{name}", entry.patient.full_name)
                         .replace("{date}", formatCalendarDate(slot.date, locale))
-                        .replace("{time}", start)}
+                        .replace("{time}", formatTimeAmPm(start, isArabic))}
                     </span>
                     <button
                       type="button"

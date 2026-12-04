@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { Column, DataTable } from "@/components/common/DataTable";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useEnumLabels, useLocale } from "@/hooks";
 import { isPaymentMethod } from "@/types";
 import { parsePiasters } from "../money";
@@ -27,7 +27,8 @@ function methodLabel(
 }
 
 export function TreasuryTransactions({ rows, timezone, isLoading, showDeductions = false }: TreasuryTransactionsProps) {
-  const { t, formatCurrency } = useLocale();
+  const { t, locale, formatCurrency } = useLocale();
+  const isArabic = locale === "ar";
   const { getLabel } = useEnumLabels();
   const format = (value: string) =>
     formatCurrency(value, "EGP", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -35,7 +36,7 @@ export function TreasuryTransactions({ rows, timezone, isLoading, showDeductions
   const columns: Column<TreasuryTransaction>[] = [
     {
       header: t("treasury.time", "Time"),
-      cell: (row) => clinicDateAndTimeFromIso(row.occurred_at, timezone)?.time ?? "—",
+      cell: (row) => clinicTimeLabel(row.occurred_at, timezone, isArabic) || "—",
     },
     {
       header: t("treasury.kind", "Kind"),
@@ -71,7 +72,7 @@ export function TreasuryTransactions({ rows, timezone, isLoading, showDeductions
       header: t("treasury.patient", "Patient"),
       cell: (row) =>
         row.invoice_id ? (
-          <Link href={`/invoices/${row.invoice_id}`} className="text-brand-600 hover:text-brand-700">
+          <Link href={`/invoices/${row.invoice_id}`} className="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300">
             {row.patient_name?.trim() || t("treasury.patient", "Patient")}
           </Link>
         ) : (

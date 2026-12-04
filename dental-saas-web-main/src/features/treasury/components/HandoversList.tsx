@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useLocale } from "@/hooks";
 import { moneySign } from "../money";
 import { TreasuryHandover } from "../types";
@@ -14,13 +14,14 @@ interface HandoversListProps {
   onReview?: (id: string) => void;
 }
 
-function when(iso: string | null | undefined, timezone: string): string {
+function when(iso: string | null | undefined, timezone: string, isArabic: boolean): string {
   if (!iso) return "";
-  return clinicDateAndTimeFromIso(iso, timezone)?.time ?? "";
+  return clinicTimeLabel(iso, timezone, isArabic);
 }
 
 export function HandoversList({ handovers, blind, timezone, canReview = false, onReview }: HandoversListProps) {
-  const { t, formatCurrency } = useLocale();
+  const { t, locale, formatCurrency } = useLocale();
+  const isArabic = locale === "ar";
   if (handovers.length === 0) return null;
 
   const format = (value: string) =>
@@ -40,13 +41,13 @@ export function HandoversList({ handovers, blind, timezone, canReview = false, o
               <p className="text-sm font-medium text-gray-900 dark:text-white">
                 {t("treasury.handoverHanded", "Handed by {name} at {time}")
                   .replace("{name}", handedName)
-                  .replace("{time}", when(handover.handed_at, timezone))}
+                  .replace("{time}", when(handover.handed_at, timezone, isArabic))}
               </p>
               <p className="mt-1 text-sm text-gray-700 dark:text-gray-200">
                 {handover.status === "received" && receivedName
                   ? t("treasury.handoverReceived", "Received by {name} at {time}")
                       .replace("{name}", receivedName)
-                      .replace("{time}", when(handover.received_at, timezone))
+                      .replace("{time}", when(handover.received_at, timezone, isArabic))
                   : t("treasury.handoverPending", "Waiting to be received")}
               </p>
               <p className="mt-1 text-xs font-semibold uppercase text-gray-500">
@@ -97,7 +98,7 @@ export function HandoversList({ handovers, blind, timezone, canReview = false, o
                 <p className="mt-2 text-sm font-medium text-gray-800 dark:text-gray-100">
                   {t("treasury.reviewedByAt", "Reviewed by {name} at {time}")
                     .replace("{name}", handover.reviewed_by.name)
-                    .replace("{time}", when(handover.reviewed_at, timezone))}
+                    .replace("{time}", when(handover.reviewed_at, timezone, isArabic))}
                 </p>
               )}
               {!blind && handover.review_note ? (

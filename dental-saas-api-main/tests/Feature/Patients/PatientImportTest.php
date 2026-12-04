@@ -124,7 +124,7 @@ class PatientImportTest extends TestCase
         $this->assertSame(3, Patient::query()->count());
     }
 
-    public function test_ambiguous_dates_can_be_reread_and_existing_phones_are_skipped(): void
+    public function test_ambiguous_dates_can_be_reread_and_existing_patients_are_skipped(): void
     {
         $this->actingAsTenantUser();
         Patient::factory()->create([
@@ -137,8 +137,8 @@ class PatientImportTest extends TestCase
 
         $bytes = XlsxFactory::make([
             ['Name', 'Phone', 'Address', 'Age', 'Gender'],
-            ['Ali Hassan', '01012345678', 'Cairo', '12/1/2000', 'Male'],
-            ['Nour Adel', '01012345678', 'Giza', '22', 'Female'],
+            ['Already Here', '01012345678', 'Cairo', '12/1/2000', 'Female'],
+            ['Already  here', '01012345678', 'Giza', '22', 'Female'],
             ['Hala Nabil', '01112345678', 'Alex', '12/1/2000', 'F'],
         ]);
 
@@ -159,6 +159,80 @@ class PatientImportTest extends TestCase
         $this->postJson('/api/v1/patients/import/'.$job.'/confirm')->assertOk()->assertJsonPath('data.created', 1);
         $this->assertSame('2000-12-01', Patient::query()->where('full_name', 'Hala Nabil')->firstOrFail()->date_of_birth?->format('Y-m-d'));
         $this->assertSame(1, Patient::query()->where('phone', '01012345678')->count());
+    }
+
+    public function test_family_members_sharing_a_mobile_are_imported_and_the_same_person_is_skipped(): void
+    {
+        $this->actingAsTenantUser();
+        $existing = Patient::factory()->create([
+            'tenant_id' => app(CurrentTenant::class)->id(),
+            'full_name' => 'فاطمة أحمد',
+            'phone' => '1012345678',
+            'gender' => 'female',
+            'address' => 'Old',
+        ]);
+        // A patient saved before phone_e164 existed: only the phone, typed without the leading 0.
+        DB::table('patients')->where('id', $existing->id)->update(['phone_e164' => null]);
+
+        $bytes = XlsxFactory::make([
+            ['Name', 'Phone', 'Address', 'Age', 'Gender'],
+            ['فاطمه احمد', '01012345678', 'Cairo', '30', 'Female'],
+            ['محمد أحمد', '01012345678', 'Cairo', '8', 'Male'],
+            ['Omar Adel', '01112345678', 'Giza', '40', 'Male'],
+            ['Mona Adel', '01112345678', 'Giza', '12', 'Female'],
+            ['omar  adel', '01112345678', 'Giza', '40', 'Male'],
+        ]);
+
+        $preview = $this->upload($bytes);
+        $preview->assertOk();
+        $preview->assertJsonPath('data.counts.valid', 3);
+        $preview->assertJsonPath('data.counts.duplicates', 2);
+        $preview->assertJsonPath('data.preview.0.status', 'duplicate');
+        $preview->assertJsonPath('data.preview.0.issues.0.code', 'duplicate_existing');
+        $preview->assertJsonPath('data.preview.1.status', 'valid');
+        $preview->assertJsonPath('data.preview.1.issues.0.code', 'phone_shared_existing');
+        $this->assertCount(1, $preview->json('data.preview.1.issues'));
+        $this->assertStringContainsString('فاطمة أحمد', (string) $preview->json('data.preview.1.issues.0.message'));
+        $preview->assertJsonPath('data.preview.2.issues', []);
+        $preview->assertJsonPath('data.preview.3.status', 'valid');
+        $preview->assertJsonPath('data.preview.3.issues.0.code', 'phone_shared_in_file');
+        $this->assertStringContainsString('4', (string) $preview->json('data.preview.3.issues.0.message'));
+        $preview->assertJsonPath('data.preview.4.status', 'duplicate');
+        $preview->assertJsonPath('data.preview.4.issues.0.code', 'duplicate_in_file');
+        $this->assertContains(__('patient_import.phone_shared', ['count' => 2]), $preview->json('data.warnings'));
+
+        $confirm = $this->postJson('/api/v1/patients/import/'.$preview->json('data.job_id').'/confirm');
+        $confirm->assertOk();
+        $confirm->assertJsonPath('data.created', 3);
+        $confirm->assertJsonPath('data.skipped_duplicates', 2);
+
+        $this->assertSame(2, Patient::query()->whereIn('phone', ['01012345678', '1012345678'])->count());
+        $this->assertSame(1, Patient::query()->where('full_name', 'محمد أحمد')->count());
+        $this->assertSame(0, Patient::query()->where('full_name', 'فاطمه احمد')->count());
+        $this->assertSame(['Mona Adel', 'Omar Adel'], Patient::query()->where('phone', '01112345678')->orderBy('full_name')->pluck('full_name')->all());
+    }
+
+    public function test_an_imported_age_grows_on_each_anniversary_of_the_import(): void
+    {
+        $this->actingAsTenantUser();
+        config(['clinic.timezone' => 'Africa/Cairo']);
+        $patient = Patient::factory()->create([
+            'tenant_id' => app(CurrentTenant::class)->id(),
+            'date_of_birth' => null,
+            'age_years' => 22,
+        ]);
+        // 23:30 UTC on 28 February is already 1 March in Cairo: the age was recorded on 1 March.
+        DB::table('patients')->where('id', $patient->id)->update(['created_at' => '2025-02-28 23:30:00+00']);
+        $patient->refresh();
+
+        $this->assertSame(22, $patient->resolvedAge('2025-03-01'));
+        $this->assertSame(22, $patient->resolvedAge('2026-02-28'));
+        $this->assertSame(23, $patient->resolvedAge('2026-03-01'));
+        $this->assertSame(27, $patient->resolvedAge('2030-06-15'));
+        $this->assertSame(22, $patient->resolvedAge('2024-01-01'));
+
+        $patient->forceFill(['date_of_birth' => '2000-06-01'])->save();
+        $this->assertSame(26, $patient->refresh()->resolvedAge('2026-06-01'));
     }
 
     public function test_cancel_discards_the_staged_file(): void

@@ -3,10 +3,10 @@
 namespace App\Support\Roles;
 
 /**
- * Read-only description of the clinic permission matrix.
+ * The clinic permission keys and the access each role has before an owner changes it.
  *
- * Enforcement lives in route middleware and policies. This catalog is for
- * inspection in the platform admin panel and cannot grant or revoke access.
+ * baseline() is enforced: EnsureClinicPermission and ClinicPermissionGate read it, and a clinic's
+ * saved overrides apply on top of it. matrix() returns the same baseline for the admin panel.
  */
 class ClinicPermissionCatalog
 {
@@ -86,100 +86,15 @@ class ClinicPermissionCatalog
     }
 
     /**
+     * What the platform admin panel shows for each role. It is the baseline the API enforces:
+     * a second hand-kept copy drifted from it (it showed appointment:delete for doctors and
+     * receptionists, and toothRecord:view for receptionists, which the API refused).
+     *
      * @return array<string, array<string, bool>>
      */
     public static function matrix(): array
     {
-        $owner = array_fill_keys(array_keys(self::labels()), true);
-
-        $clinical = $owner;
-        foreach ([
-            'patient:delete',
-            'treatment:delete',
-            'invoice:delete',
-            'payment:edit',
-            'payment:delete',
-            'payment:deduct',
-            'invoiceItem:void',
-            'invoiceItem:repriceDone',
-            'cashMovement:withdraw',
-            'inventory:create',
-            'inventory:edit',
-            'inventory:delete',
-            'inventory:restore',
-            'staff:view',
-            'staff:create',
-            'staff:edit',
-            'staff:toggleActive',
-            'dashboard:financials',
-            'expense:view',
-            'expense:create',
-            'treasury:view',
-            'treasury:close',
-            'treasury:history',
-            'treasury:reopen',
-            'treasury:review',
-            'cashMovement:create',
-            'reports:view',
-            'auditLog:view',
-            'clinic:branding',
-            'lab:create',
-            'lab:edit',
-            'lab:delete',
-            'labWork:cancel',
-            'waitlist:view',
-            'waitlist:manage',
-        ] as $denied) {
-            $clinical[$denied] = false;
-        }
-
-        $receptionist = $owner;
-        foreach ([
-            'patient:delete',
-            'patient:viewMedicalHistory',
-            'toothRecord:create',
-            'treatment:delete',
-            'invoice:delete',
-            'invoice:refund',
-            'invoiceItem:void',
-            'invoiceItem:repriceDone',
-            'payment:edit',
-            'payment:delete',
-            'payment:deduct',
-            'expense:create',
-            'cashMovement:withdraw',
-            'dashboard:financials',
-            'inventory:create',
-            'inventory:edit',
-            'inventory:delete',
-            'inventory:restore',
-            'staff:view',
-            'staff:create',
-            'staff:edit',
-            'staff:toggleActive',
-            'treasury:history',
-            'treasury:reopen',
-            'treasury:review',
-            'reports:view',
-            'auditLog:view',
-            'clinic:branding',
-            'labWork:cancel',
-            'prescription:write',
-            'medicine:manage',
-            'waitlist:view',
-            'waitlist:manage',
-        ] as $denied) {
-            $receptionist[$denied] = false;
-        }
-
-        $clinical['inventory:alerts'] = false;
-        $receptionist['treatment:change_price'] = false;
-
-        return [
-            'owner' => $owner,
-            'doctor' => $clinical,
-            'receptionist' => $receptionist,
-        ];
+        return self::baseline();
     }
 
     /**

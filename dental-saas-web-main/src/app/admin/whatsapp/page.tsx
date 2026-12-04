@@ -4,11 +4,13 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/button/Button";
 import { platformApi, PlatformApiError } from "@/features/platform-admin/api";
-import { EmptyBlock, ErrorBlock, Field, Filters, formatWhen, LoadingBlock, Pager, Panel, Select } from "@/features/platform-admin/ui";
+import { adminFieldClassName, EmptyBlock, ErrorBlock, Field, Filters, formatWhen, LoadingBlock, Pager, Panel, Select } from "@/features/platform-admin/ui";
 import { whatsappBlockedLabel } from "@/features/clinic/whatsapp/labels";
 import { WhatsappClinicRow, WhatsappOverview, WhatsappSettings } from "@/features/platform-admin/whatsapp";
 import { useLocale, useToast } from "@/hooks";
 import { PageMeta } from "@/features/platform-admin/types";
+import Checkbox from "@/components/form/input/Checkbox";
+import { DateInput } from "@/components/form/DateInput";
 
 const CONNECTION_STATUSES = ["working", "scan_qr", "starting", "stopped", "failed", "unknown", "not_assigned"] as const;
 const MESSAGE_TYPES = ["confirmation", "reminder", "cancellation", "rejection"] as const;
@@ -122,9 +124,9 @@ export default function WhatsappPage() {
         <Panel title={t("platformAdmin.whatsappTemplates", "Message templates")}>
           <form className="space-y-3" onSubmit={(event) => void saveSettings(event)}>
             <div className="flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings({ ...settings, enabled: event.target.checked })} />{t("platformAdmin.whatsappGlobal", "WhatsApp enabled")}</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={settings.confirmation_enabled} onChange={(event) => setSettings({ ...settings, confirmation_enabled: event.target.checked })} />{t("platformAdmin.whatsappConfirmationSwitch", "Confirmations")}</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={settings.reminder_enabled} onChange={(event) => setSettings({ ...settings, reminder_enabled: event.target.checked })} />{t("platformAdmin.whatsappReminderSwitch", "Reminders")}</label>
+              <label className="flex items-center gap-2"><Checkbox checked={settings.enabled} onChange={(enabled) => setSettings({ ...settings, enabled })} />{t("platformAdmin.whatsappGlobal", "WhatsApp enabled")}</label>
+              <label className="flex items-center gap-2"><Checkbox checked={settings.confirmation_enabled} onChange={(confirmation_enabled) => setSettings({ ...settings, confirmation_enabled })} />{t("platformAdmin.whatsappConfirmationSwitch", "Confirmations")}</label>
+              <label className="flex items-center gap-2"><Checkbox checked={settings.reminder_enabled} onChange={(reminder_enabled) => setSettings({ ...settings, reminder_enabled })} />{t("platformAdmin.whatsappReminderSwitch", "Reminders")}</label>
             </div>
             <label className="block text-sm">
               {t("platformAdmin.whatsappConfirmationTemplate", "Confirmation")}
@@ -141,20 +143,20 @@ export default function WhatsappPage() {
       <Panel title={t("platformAdmin.whatsappClinics", "Clinics")}>
         <Filters>
           <Field placeholder={t("platformAdmin.tenantId", "Tenant ID")} value={clinic} onChange={(event) => { setPage(1); setClinic(event.target.value); }} />
-          <Select value={connection} onChange={(event) => { setPage(1); setConnection(event.target.value); }}>
+          <Select value={connection} onChange={(next) => { setPage(1); setConnection(next); }}>
             <option value="">{t("platformAdmin.whatsappAllConnections", "All connection statuses")}</option>
             {CONNECTION_STATUSES.map((status) => (
               <option key={status} value={status}>{t(`clinicWhatsapp.statuses.${status}`, status)}</option>
             ))}
           </Select>
-          <Select value={type} onChange={(event) => { setPage(1); setType(event.target.value); }}>
+          <Select value={type} onChange={(next) => { setPage(1); setType(next); }}>
             <option value="">{t("platformAdmin.whatsappAllTypes", "All message types")}</option>
             {MESSAGE_TYPES.map((value) => (
               <option key={value} value={value}>{t(`clinicWhatsapp.types.${value}`, value)}</option>
             ))}
           </Select>
-          <Field type="date" value={from} onChange={(event) => { setPage(1); setFrom(event.target.value); }} />
-          <Field type="date" value={to} onChange={(event) => { setPage(1); setTo(event.target.value); }} />
+          <DateInput className={adminFieldClassName} value={from} onChange={(value) => { setPage(1); setFrom(value); }} aria-label={t("common.dateFrom", "Date From")} />
+          <DateInput className={adminFieldClassName} value={to} onChange={(value) => { setPage(1); setTo(value); }} aria-label={t("common.dateTo", "Date To")} />
         </Filters>
         {loading ? <LoadingBlock /> : items.length === 0 ? <EmptyBlock title={t("platformAdmin.whatsappEmpty", "No clinics")} description={t("platformAdmin.whatsappEmptyHint", "Clinics appear here after they exist on the platform.")} /> : (
           <div className="overflow-x-auto">
@@ -173,7 +175,7 @@ export default function WhatsappPage() {
                 {items.map((row) => (
                   <tr key={row.tenant_id} className="border-t border-gray-100 dark:border-gray-800">
                     <td className="px-2 py-2">
-                      <Link className="font-medium text-brand-600" href={`/admin/whatsapp/${row.tenant_id}`}>{row.clinic_name}</Link>
+                      <Link className="font-medium text-brand-600 dark:text-brand-400" href={`/admin/whatsapp/${row.tenant_id}`}>{row.clinic_name}</Link>
                       <span className="block text-xs text-gray-400">{row.tenant_id}</span>
                     </td>
                     <td className="px-2 py-2">{row.session_name ?? "—"}<span className="block text-xs text-gray-400">{row.phone_masked ?? ""}</span></td>

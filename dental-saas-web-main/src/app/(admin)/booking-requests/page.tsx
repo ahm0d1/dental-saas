@@ -17,6 +17,7 @@ import { APPOINTMENT_TYPES } from "@/features/appointments/constants/appointment
 import { BookingSettingsEditor } from "@/features/clinic/booking/components/BookingSettingsEditor";
 import { CalenderIcon, ListIcon } from "@/icons";
 import { dobToAge } from "@/features/patients/utils/birthDateUtils";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 const primaryBtn =
   "inline-flex h-10 items-center justify-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white transition-colors hover:bg-brand-600 disabled:opacity-50";
@@ -128,7 +129,7 @@ function BookingRequestsContent() {
                 <span className="inline-flex items-center gap-2">
                   {t("bookingRequests.requestsTab", "Requests")}
                   {openCount > 0 ? (
-                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-600 dark:bg-brand-500/15">
+                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
                       {openCount}
                     </span>
                   ) : null}
@@ -149,7 +150,7 @@ function BookingRequestsContent() {
         <BookingSettingsEditor />
       ) : (
         <>
-          {error ? <p className="rounded-xl bg-error-50 px-3 py-2 text-sm text-error-600">{error}</p> : null}
+          {error ? <p className="rounded-xl bg-error-50 px-3 py-2 text-sm text-error-600 dark:bg-error-500/10 dark:text-error-400">{error}</p> : null}
           {loading ? <p className="text-sm text-gray-500">{t("common.loading", "Loading...")}</p> : null}
 
           <section className="overflow-hidden rounded-md border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
@@ -210,21 +211,19 @@ function BookingRequestsContent() {
                       <div className="flex flex-wrap items-center gap-2">
                         <label className="text-xs text-gray-500">
                           <span className="sr-only">{t("bookingRequests.visitType", "Visit type")}</span>
-                          <select
+                          <SelectMenu
                             aria-label={t("bookingRequests.visitType", "Visit type")}
-                            className={fieldClass}
+                            className="h-10 w-auto text-sm"
                             value={visitTypeById[row.id] ?? ""}
-                            onChange={(event) =>
-                              setVisitTypeById((current) => ({ ...current, [row.id]: event.target.value }))
+                            onChange={(next) =>
+                              setVisitTypeById((current) => ({ ...current, [row.id]: next }))
                             }
-                          >
-                            <option value="">{t("bookingRequests.chooseVisitType", "Choose")}</option>
-                            {APPOINTMENT_TYPES.map((type) => (
-                              <option key={type} value={type}>
-                                {getLabel("appointmentType", type)}
-                              </option>
-                            ))}
-                          </select>
+                            placeholder={t("bookingRequests.chooseVisitType", "Choose")}
+                            options={APPOINTMENT_TYPES.map((type) => ({
+                              value: type,
+                              label: getLabel("appointmentType", type),
+                            }))}
+                          />
                         </label>
                         <button
                           type="button"

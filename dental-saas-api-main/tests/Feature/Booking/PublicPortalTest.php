@@ -11,8 +11,11 @@ use App\Services\Scheduling\TurnstileVerifier;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -61,6 +64,67 @@ class PublicPortalTest extends TestCase
         $this->assertSame('12 Nile Street, Cairo', $appointment->submitted_address);
         $this->assertSame('1997-01-20', $appointment->submitted_date_of_birth?->toDateString());
         Carbon::setTestNow();
+    }
+
+    public function test_a_hold_on_a_closure_day_is_refused_even_when_sent_directly(): void
+    {
+        [$doctor] = $this->clinic('smile');
+        $this->withoutMiddleware(EncryptCookies::class);
+        Carbon::setTestNow(Carbon::parse('2027-01-20 09:00:00', 'Africa/Cairo')->utc());
+        DB::table('clinic_closures')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => app(CurrentTenant::class)->id(),
+            'starts_on' => '2027-01-21',
+            'ends_on' => '2027-01-21',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->getJson('/api/public/clinics/smile/availability?type=consultation&from=2027-01-21&to=2027-01-21')
+            ->assertOk()
+            ->assertJsonCount(0, 'data.slots');
+
+        $this->holdAt($doctor, '2027-01-21 12:00')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['start_at']);
+
+        // The day after the closure is bookable as usual.
+        $this->holdAt($doctor, '2027-01-22 12:00')->assertOk();
+        Carbon::setTestNow();
+    }
+
+    public function test_a_hold_that_overlaps_a_break_is_refused_even_when_sent_directly(): void
+    {
+        [$doctor] = $this->clinic('smile');
+        $this->withoutMiddleware(EncryptCookies::class);
+        Carbon::setTestNow(Carbon::parse('2027-01-20 09:00:00', 'Africa/Cairo')->utc());
+        DB::table('clinic_breaks')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => app(CurrentTenant::class)->id(),
+            'weekday' => 'thursday',
+            'start_time' => '13:00',
+            'end_time' => '14:00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // 12:45 runs into the break by 15 minutes; 13:00 starts inside it.
+        $this->holdAt($doctor, '2027-01-21 12:45')->assertUnprocessable()->assertJsonValidationErrors(['start_at']);
+        $this->holdAt($doctor, '2027-01-21 13:00')->assertUnprocessable()->assertJsonValidationErrors(['start_at']);
+
+        // Right after the break is open.
+        $this->holdAt($doctor, '2027-01-21 14:00')->assertOk();
+        Carbon::setTestNow();
+    }
+
+    private function holdAt(User $doctor, string $cairoTime): TestResponse
+    {
+        return $this->postJson('/api/public/clinics/smile/holds', [
+            'doctor_public_id' => $doctor->public_id,
+            'type' => 'consultation',
+            'start_at' => Carbon::parse($cairoTime, 'Africa/Cairo')->utc()->toIso8601String(),
+            'turnstile_token' => 'pass',
+        ]);
     }
 
     private function laterSlot(): string

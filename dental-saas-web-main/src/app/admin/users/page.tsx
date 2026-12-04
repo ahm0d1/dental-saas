@@ -41,7 +41,7 @@ export default function UsersPage() {
       <p className="mt-1 mb-4 text-sm text-gray-500">{t("platformAdmin.usersSubtitle", "A person can belong to more than one clinic. Roles shown here are per membership, not a global role.")}</p>
       <Filters>
         <Field placeholder={t("platformAdmin.searchUser", "Search name or email")} value={search} onChange={(event) => { setPage(1); setSearch(event.target.value); }} />
-        <Select value={isActive} onChange={(event) => { setPage(1); setIsActive(event.target.value); }} aria-label={t("platformAdmin.anyAccountStatus", "Any account status")}>
+        <Select value={isActive} onChange={(next) => { setPage(1); setIsActive(next); }} aria-label={t("platformAdmin.anyAccountStatus", "Any account status")}>
           <option value="">{t("platformAdmin.anyAccountStatus", "Any account status")}</option>
           <option value="true">{getEnumLabel("tenantStatus", "active", locale)}</option>
           <option value="false">{getEnumLabel("tenantStatus", "inactive", locale)}</option>
@@ -64,11 +64,11 @@ export default function UsersPage() {
                 {items.map((user, index) => (
                   <tr key={user.id} className={`dental-table-row ${index % 2 === 1 ? "dental-table-row-alt" : ""}`}>
                     <td className="dental-table-td">
-                      <Link href={`/admin/users/${user.id}`} className="font-medium text-brand-600">{user.name}</Link>
+                      <Link href={`/admin/users/${user.id}`} className="font-medium text-brand-600 dark:text-brand-400">{user.name}</Link>
                       <p className="text-xs text-gray-500">{user.email}</p>
                     </td>
                     <td className="dental-table-td"><StatusBadge value={user.is_active} /></td>
-                    <td className="dental-table-td text-gray-600">{membershipSummary(user, locale, t)}</td>
+                    <td className="dental-table-td text-gray-600 dark:text-gray-400">{membershipSummary(user, locale, t)}</td>
                     <td className="dental-table-td text-gray-500">{formatWhen(user.created_at, locale)}</td>
                     <td className="dental-table-td text-gray-500">{formatWhen(user.last_activity_at, locale)}</td>
                   </tr>

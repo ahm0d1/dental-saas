@@ -1,5 +1,6 @@
 import { parseTimeToMinutes } from "@/features/clinic/hours/clinicHoursUtils";
 import { formatCalendarDate } from "@/features/lab-works/utils/labWorkDates";
+import { formatTimeAmPm } from "@/lib/dateUtils";
 import { WaitlistEntry } from "../types";
 
 type Translate = (key: string, fallback?: string) => string;
@@ -14,10 +15,11 @@ export function waitlistDatesLabel(entry: WaitlistEntry, locale: "en" | "ar", t:
   return `${from} → ${formatCalendarDate(entry.date_to, locale)}`;
 }
 
-/** "09:00–15:00", or "Any time" when the entry has no window. */
-export function waitlistTimeLabel(entry: WaitlistEntry, t: Translate): string {
+/** "09:00 AM–03:00 PM", or "Any time" when the entry has no window. */
+export function waitlistTimeLabel(entry: WaitlistEntry, locale: "en" | "ar", t: Translate): string {
   if (!entry.time_from || !entry.time_to) return t("waitlist.periodAny", "Any time");
-  return `${entry.time_from}–${entry.time_to}`;
+  const isArabic = locale === "ar";
+  return `${formatTimeAmPm(entry.time_from, isArabic)}–${formatTimeAmPm(entry.time_to, isArabic)}`;
 }
 
 /** Where to start the appointment inside a freed slot: the later of the slot start and the entry's window start. */

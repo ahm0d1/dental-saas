@@ -18,6 +18,8 @@ import { LabFormModal } from "./LabFormModal";
 import { LabWorkTypeFormModal, workNameKey } from "./LabWorkTypeFormModal";
 import { LAB_WORK_SUGGESTIONS } from "../constants";
 import { addCalendarDays, clinicTodayDateString } from "../utils/labWorkDates";
+import { DateInput } from "@/components/form/DateInput";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 const inputClass =
   "w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden";
@@ -223,24 +225,22 @@ export const LabWorkFormModal: React.FC<LabWorkFormModalProps> = ({
         </FormField>
         <FormField label={t("labWorks.lab", "Lab")} required error={fieldErrors.lab_id}>
           <div className="flex items-center gap-2">
-            <select
+            <SelectMenu
               required
-              className={inputClass}
+              aria-label={t("labWorks.lab", "Lab")}
               value={labId}
-              onChange={(event) => {
-                const next = event.target.value;
+              onChange={(next) => {
                 setLabId(next);
                 applyExpected(sentOn, next, expectedTouched);
               }}
-            >
-              <option value="">{t("labWorks.lab", "Lab")}</option>
-              {labOptions.map((lab) => (
-                <option key={lab.id} value={lab.id}>
-                  {lab.name}
-                  {lab.is_active ? "" : ` (${t("labs.deactivated", "Inactive")})`}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("labWorks.lab", "Lab") },
+                ...labOptions.map((lab) => ({
+                  value: lab.id,
+                  label: `${lab.name}${lab.is_active ? "" : ` (${t("labs.deactivated", "Inactive")})`}`,
+                })),
+              ]}
+            />
             {canCreateLab && (
               <button
                 type="button"
@@ -307,39 +307,38 @@ export const LabWorkFormModal: React.FC<LabWorkFormModalProps> = ({
         </FormField>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField label={t("labWorks.sentOn", "Date sent")} required error={fieldErrors.sent_on}>
-            <input
-              type="date"
+            <DateInput
               required
+              aria-label={t("labWorks.sentOn", "Date sent")}
               className={inputClass}
               value={sentOn}
-              onChange={(event) => {
-                const next = event.target.value;
+              onChange={(next) => {
                 setSentOn(next);
                 applyExpected(next, labId, expectedTouched);
               }}
             />
           </FormField>
           <FormField label={t("labWorks.expectedOn", "Expected back")} required error={fieldErrors.expected_on}>
-            <input
-              type="date"
+            <DateInput
               required
+              aria-label={t("labWorks.expectedOn", "Expected back")}
               className={inputClass}
               value={expectedOn}
-              onChange={(event) => {
+              onChange={(next) => {
                 setExpectedTouched(true);
-                setExpectedOn(event.target.value);
+                setExpectedOn(next);
               }}
             />
           </FormField>
         </div>
         {work?.status === "received" && (
           <FormField label={t("labWorks.receivedOn", "Received")} required error={fieldErrors.received_on}>
-            <input
-              type="date"
+            <DateInput
               required
+              aria-label={t("labWorks.receivedOn", "Received")}
               className={inputClass}
               value={receivedOn}
-              onChange={(event) => setReceivedOn(event.target.value)}
+              onChange={setReceivedOn}
             />
           </FormField>
         )}

@@ -11,10 +11,13 @@ import { ApiError } from "@/lib/api";
 import { profileApi } from "@/features/profile/api/profileApi";
 import { clinicApi } from "@/features/clinic/api/clinicApi";
 import { ClinicLogo } from "@/components/common/ClinicLogo";
+import Checkbox from "@/components/form/input/Checkbox";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export default function ProfilePage() {
   const { user, updateUser, refreshUser, isLoading: isAuthLoading } = useAuth();
   const { t, formatDate } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { getLabel } = useEnumLabels();
   const { isOwner } = useRole();
   const { toast } = useToast();
@@ -67,9 +70,8 @@ export default function ProfilePage() {
     }
   };
 
-  const handleLightBgChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLightBgChange = async (next: boolean) => {
     if (!user?.tenant) return;
-    const next = event.target.checked;
     const previousUser = user;
     setLightBgError(null);
     setIsSavingLightBg(true);
@@ -121,9 +123,11 @@ export default function ProfilePage() {
 
   const handleAvatarRemove = async () => {
     if (!user?.avatar_url) return;
-    if (!window.confirm(t("profile.photoRemoveConfirm", "Remove your profile photo?"))) {
-      return;
-    }
+    const ok = await confirm({
+      title: t("profile.photoRemoveConfirm", "Remove your profile photo?"),
+      confirmLabel: t("common.remove", "Remove"),
+    });
+    if (!ok) return;
 
     setAvatarError(null);
     setIsRemovingAvatar(true);
@@ -244,6 +248,7 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      {confirmDialog}
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-gray-800 dark:text-white/90">
@@ -378,9 +383,7 @@ export default function ProfilePage() {
               </p>
               {logoError && <p className="text-xs text-rose-600 dark:text-rose-400">{logoError}</p>}
               <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                <input
-                  type="checkbox"
-                  className="rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                <Checkbox
                   checked={Boolean(user?.tenant?.logo_needs_light_bg)}
                   disabled={isSavingLightBg || !user?.tenant}
                   onChange={handleLightBgChange}

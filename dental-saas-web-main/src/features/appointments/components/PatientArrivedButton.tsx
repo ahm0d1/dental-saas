@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import { anchoredPopupStyle, useAnchoredPopup } from "@/components/common/useAnchoredPopup";
 import { useAuth, useLocale, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
 import { Appointment } from "@/types";
@@ -37,7 +39,19 @@ export const PatientArrivedButton: React.FC<PatientArrivedButtonProps> = ({
   const queryClient = useQueryClient();
 
   const splitRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuPopupRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuPlacement = useAnchoredPopup({
+    open: menuOpen,
+    triggerRef: menuTriggerRef,
+    rootRef: splitRef,
+    popupRef: menuPopupRef,
+    onClose: () => setMenuOpen(false),
+    align: "end",
+    width: 192,
+    swallowOutsideClick: true,
+  });
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"check_in" | "reassign">("check_in");
   const [pickerAppointment, setPickerAppointment] = useState<Appointment>(appointment);
@@ -46,20 +60,6 @@ export const PatientArrivedButton: React.FC<PatientArrivedButtonProps> = ({
   useEffect(() => {
     setPickerAppointment(appointment);
   }, [appointment]);
-
-  useEffect(() => {
-    if (!menuOpen) {
-      return;
-    }
-    const onDocClick = (event: MouseEvent) => {
-      if (splitRef.current?.contains(event.target as Node)) {
-        return;
-      }
-      setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [menuOpen]);
 
   const openPicker = useCallback((mode: "check_in" | "reassign", appt: Appointment) => {
     setPickerMode(mode);
@@ -140,6 +140,7 @@ export const PatientArrivedButton: React.FC<PatientArrivedButtonProps> = ({
           <span>{t("appointments.patientArrived", "Patient arrived")}</span>
         </button>
         <button
+          ref={menuTriggerRef}
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
@@ -157,10 +158,16 @@ export const PatientArrivedButton: React.FC<PatientArrivedButtonProps> = ({
           </span>
         </button>
 
-        {menuOpen && (
+        {menuOpen && menuPlacement && typeof document !== "undefined"
+          ? createPortal(
           <div
+            ref={menuPopupRef}
             role="menu"
-            className="absolute bottom-full mb-1 end-0 z-[100002] min-w-[12rem] rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-900"
+            data-anchored-popup=""
+            style={anchoredPopupStyle(menuPlacement)}
+            className="print:hidden min-w-[12rem] rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-900"
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
           >
             <button
               type="button"
@@ -177,8 +184,10 @@ export const PatientArrivedButton: React.FC<PatientArrivedButtonProps> = ({
                 "Check in with another doctor…",
               )}
             </button>
-          </div>
-        )}
+          </div>,
+          document.body
+        )
+          : null}
       </div>
 
       <CheckInDoctorPicker

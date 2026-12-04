@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\DefaultTreatmentTemplatesProvisioner;
 use App\Support\Admin\ClinicHealthQuery;
 use App\Support\Tenancy\CurrentTenant;
+use App\Treasury\BusinessDay;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -178,7 +179,8 @@ class AdminClinicService
     {
         return DB::transaction(function () use ($clinic, $data, $admin, $request) {
             $this->currentTenant->clear();
-            $locked = Clinic::query()->whereKey($clinic->id)->lockForUpdate()->firstOrFail();
+            // No-key lock: like BusinessDay::lockClinic, it must not stall the clinic's inserts.
+            $locked = Clinic::query()->whereKey($clinic->id)->lock(BusinessDay::EXCLUSIVE_LOCK)->firstOrFail();
             $before = [
                 'name' => $locked->name,
                 'subdomain' => $locked->subdomain,
@@ -255,7 +257,8 @@ class AdminClinicService
     {
         return DB::transaction(function () use ($clinic, $status, $action, $admin, $request) {
             $this->currentTenant->clear();
-            $locked = Clinic::query()->whereKey($clinic->id)->lockForUpdate()->firstOrFail();
+            // No-key lock: like BusinessDay::lockClinic, it must not stall the clinic's inserts.
+            $locked = Clinic::query()->whereKey($clinic->id)->lock(BusinessDay::EXCLUSIVE_LOCK)->firstOrFail();
             $previous = $locked->status->value;
 
             if ($previous === $status->value) {

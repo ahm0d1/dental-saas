@@ -10,9 +10,7 @@ import { ApiError } from "@/lib/api";
 import { Lab, PaginationMeta } from "@/types";
 import { labsApi } from "../api/labsApi";
 import { LabFormModal } from "./LabFormModal";
-
-const inputClass =
-  "h-9 w-full max-w-xs rounded-lg border border-gray-200 bg-gray-50 px-3 text-xs text-gray-900 focus:outline-hidden dark:border-gray-700 dark:bg-gray-800 dark:text-white";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 interface LabsTabProps {
   refreshKey: number;
@@ -155,19 +153,24 @@ export const LabsTab: React.FC<LabsTabProps> = ({ refreshKey, onChanged }) => {
 
   return (
     <div className="space-y-4">
-      <select
-        className={inputClass}
-        value={status}
+      <SelectMenu
         aria-label={t("labs.active", "Active")}
-        onChange={(event) => {
-          setStatus(event.target.value as "active" | "inactive" | "all");
+        value={status}
+        onChange={(next) => {
+          setStatus(next as "active" | "inactive" | "all");
           setPage(1);
         }}
-      >
-        <option value="active">{t("labs.active", "Active")}</option>
-        {canEdit && <option value="inactive">{t("labs.inactive", "Inactive")}</option>}
-        {canEdit && <option value="all">{t("labs.all", "All")}</option>}
-      </select>
+        className="h-9 max-w-xs text-xs"
+        options={[
+          { value: "active", label: t("labs.active", "Active") },
+          ...(canEdit
+            ? [
+                { value: "inactive", label: t("labs.inactive", "Inactive") },
+                { value: "all", label: t("labs.all", "All") },
+              ]
+            : []),
+        ]}
+      />
 
       {errorState ? (
         <ErrorState message={errorState.message} statusCode={errorState.statusCode} onRetry={fetchLabs} />

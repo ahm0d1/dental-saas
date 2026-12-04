@@ -14,6 +14,7 @@ import {
   XRAY_FILE_INPUT_ACCEPT,
   XrayFileValidationKey,
 } from "../utils/xrayFileValidation";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export type PendingXrayFile = {
   id: string;
@@ -68,6 +69,7 @@ export const PatientXrayScansSection: React.FC<PatientXrayScansSectionProps> = (
   dropzone = false,
 }) => {
   const { t, locale } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { canCreateToothRecord } = usePermissions();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -168,9 +170,10 @@ export const PatientXrayScansSection: React.FC<PatientXrayScansSectionProps> = (
 
   const handleDelete = async (attachment: XrayAttachment) => {
     if (!patientId) return;
-    const confirmed = window.confirm(
-      t("patients.xrayDeleteConfirm", "Remove this X-ray / scan file? This cannot be undone."),
-    );
+    const confirmed = await confirm({
+      title: t("patients.xrayDeleteConfirm", "Remove this X-ray / scan file? This cannot be undone."),
+      confirmLabel: t("common.remove", "Remove"),
+    });
     if (!confirmed) return;
 
     setDeletingIds((prev) => new Set(prev).add(attachment.id));
@@ -223,6 +226,7 @@ export const PatientXrayScansSection: React.FC<PatientXrayScansSectionProps> = (
 
   return (
     <div className={className}>
+      {confirmDialog}
       {dropzone ? (
         <>
           {fileInput}
@@ -389,7 +393,7 @@ function UploadStatusBadge({
 
   const colors: Record<XrayUploadStatus, string> = {
     pending: "text-gray-500",
-    uploading: "text-brand-600",
+    uploading: "text-brand-600 dark:text-brand-400",
     done: "text-emerald-600",
     failed: "text-rose-600",
   };

@@ -44,6 +44,7 @@ final class PatientSheetParser
         $sheet = $this->selectSheet($workbook);
         $header = $this->header($sheet);
         $order = $this->dateOrder($sheet, $header, $forcedOrder);
+        $mergedRows = $this->mergedRowSpans($header['match'], $sheet);
         $rows = [];
 
         foreach ($sheet->rows as $record) {
@@ -51,7 +52,7 @@ final class PatientSheetParser
                 continue;
             }
 
-            $parsed = $this->parseRow($record['row'], $record['cells'], $header['match'], $order['order'], $today, $sheet);
+            $parsed = $this->parseRow($record['row'], $record['cells'], $header['match'], $order['order'], $today, $mergedRows);
 
             if ($parsed === null) {
                 continue;
@@ -210,8 +211,9 @@ final class PatientSheetParser
 
     /**
      * @param  list<Cell>  $cells
+     * @param  list<array{0: int, 1: int}>  $mergedRows
      */
-    private function parseRow(int $rowNumber, array $cells, HeaderMatch $header, string $dateOrder, string $today, Worksheet $sheet): ?ParsedRow
+    private function parseRow(int $rowNumber, array $cells, HeaderMatch $header, string $dateOrder, string $today, array $mergedRows): ?ParsedRow
     {
         $byField = [];
 
@@ -238,7 +240,7 @@ final class PatientSheetParser
         $gender = $this->applyText($genderCell, $this->genders, $rowNumber, $label['gender'] ?? 'Gender', 'gender_required', $issues);
         $age = $this->resolveAge($ageCell, $dobCell, $dateOrder, $today, $rowNumber, $label, $issues);
 
-        if ($this->merged($rowNumber, $header, $sheet)) {
+        if ($this->merged($rowNumber, $mergedRows)) {
             $issues[] = new RowIssue($rowNumber, $label['name'] ?? 'Name', '', 'merged_cell', true);
         }
 
@@ -451,25 +453,64 @@ final class PatientSheetParser
         return true;
     }
 
-    private function merged(int $rowNumber, HeaderMatch $header, Worksheet $sheet): bool
+    /**
+     * Row spans covered by a merge that touches a patient column, sorted and joined once, so
+     * each row is a binary search instead of a pass over every merge.
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    private function mergedRowSpans(HeaderMatch $header, Worksheet $sheet): array
     {
         $columns = array_keys($header->fields);
+        $spans = [];
 
         foreach ($sheet->merges as [$c1, $r1, $c2, $r2]) {
-            if ($rowNumber < $r1 || $rowNumber > $r2) {
+            if ($r1 > $r2) {
                 continue;
             }
 
-            $overlaps = false;
-
             foreach ($columns as $column) {
                 if ($column >= $c1 && $column <= $c2) {
-                    $overlaps = true;
+                    $spans[] = [$r1, $r2];
                     break;
                 }
             }
+        }
 
-            if ($overlaps) {
+        usort($spans, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        $joined = [];
+
+        foreach ($spans as [$start, $end]) {
+            $last = count($joined) - 1;
+
+            if ($last >= 0 && $start <= $joined[$last][1] + 1) {
+                $joined[$last][1] = max($joined[$last][1], $end);
+
+                continue;
+            }
+
+            $joined[] = [$start, $end];
+        }
+
+        return $joined;
+    }
+
+    /**
+     * @param  list<array{0: int, 1: int}>  $spans
+     */
+    private function merged(int $rowNumber, array $spans): bool
+    {
+        $low = 0;
+        $high = count($spans) - 1;
+
+        while ($low <= $high) {
+            $middle = intdiv($low + $high, 2);
+
+            if ($rowNumber < $spans[$middle][0]) {
+                $high = $middle - 1;
+            } elseif ($rowNumber > $spans[$middle][1]) {
+                $low = $middle + 1;
+            } else {
                 return true;
             }
         }
@@ -483,20 +524,38 @@ final class PatientSheetParser
      */
     private function markFileDuplicates(array $rows): array
     {
-        $seen = [];
+        $people = [];
+        $phones = [];
 
         foreach ($rows as $index => $row) {
-            if ($row->status() !== 'valid' || $row->phone === null) {
+            $person = $row->personKey();
+            $phone = $row->phoneKey();
+
+            if ($row->status() !== 'valid' || $person === null || $phone === null) {
                 continue;
             }
 
-            if (isset($seen[$row->phone])) {
-                $rows[$index] = $row->withDuplicate($seen[$row->phone], false);
+            if (isset($people[$person])) {
+                $rows[$index] = $row->withDuplicate($people[$person], false);
 
                 continue;
             }
 
-            $seen[$row->phone] = $row->rowNumber;
+            if (isset($phones[$phone])) {
+                // Another person on the same mobile (a parent and a child): imported, with a note.
+                $rows[$index] = $row->withWarning(new RowIssue(
+                    $row->rowNumber,
+                    'Phone',
+                    $row->rawPhone,
+                    'phone_shared_in_file',
+                    true,
+                    ['other_row' => $phones[$phone]],
+                ));
+            } else {
+                $phones[$phone] = $row->rowNumber;
+            }
+
+            $people[$person] = $row->rowNumber;
         }
 
         return $rows;

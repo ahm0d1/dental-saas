@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\AdminAuditLog;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Roles\ClinicPermissionCatalog;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -105,6 +106,26 @@ class PlatformAdminAccessTest extends TestCase
 
         $this->postJson('/admin/roles', ['name' => 'superuser'])->assertStatus(405);
         $this->putJson('/admin/roles/owner', ['permissions' => []])->assertStatus(405);
+    }
+
+    public function test_the_admin_panel_shows_the_access_the_api_enforces(): void
+    {
+        $this->actingAsPlatformAdmin();
+
+        // These three used to show as granted while the API refused them.
+        $this->getJson('/admin/roles/doctor')
+            ->assertOk()
+            ->assertJsonPath('data.role.permissions.appointment:delete', false);
+        $this->getJson('/admin/roles/receptionist')
+            ->assertOk()
+            ->assertJsonPath('data.role.permissions.appointment:delete', false)
+            ->assertJsonPath('data.role.permissions.toothRecord:view', false);
+
+        foreach (ClinicPermissionCatalog::baseline() as $role => $permissions) {
+            $this->getJson('/admin/roles/'.$role)
+                ->assertOk()
+                ->assertJsonPath('data.role.permissions', $permissions);
+        }
     }
 
     /**

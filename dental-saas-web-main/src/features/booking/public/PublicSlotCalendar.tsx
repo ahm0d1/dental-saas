@@ -143,10 +143,15 @@ function buildPlans(slots: PublicSlot[], unavailable: PublicUnavailable[], timeZ
   return plans;
 }
 
-function hourLabel(hour: number): string {
+/** The Arabic portal shows ص/م instead of AM/PM. */
+function localizeAmPm(label: string, lang: PortalLocale): string {
+  return lang === "ar" ? label.replace("AM", "ص").replace("PM", "م") : label;
+}
+
+function hourLabel(hour: number, lang: PortalLocale): string {
   const suffix = hour >= 12 ? "PM" : "AM";
   const twelve = hour % 12 || 12;
-  return `${twelve}:00 ${suffix}`;
+  return localizeAmPm(`${twelve}:00 ${suffix}`, lang);
 }
 
 function dayKey(date: Date): string {
@@ -167,6 +172,7 @@ function HourSquare({
   bookedLabel,
   bookLabel,
   caption,
+  lang,
 }: {
   openSlots: PublicSlot[];
   blocked: DrawnBlock[];
@@ -175,6 +181,7 @@ function HourSquare({
   bookedLabel: string;
   bookLabel: string;
   caption?: string;
+  lang: PortalLocale;
 }) {
   if (openSlots.length === 0 && blocked.length === 0) return null;
   const next = openSlots[0] ?? null;
@@ -213,7 +220,7 @@ function HourSquare({
             style={{ top: `${top}%`, height: `${height}%` }}
           >
             <span dir="ltr" className="truncate">
-              {slot.time} · {bookedLabel}
+              {localizeAmPm(slot.time, lang)} · {bookedLabel}
             </span>
           </div>
         );
@@ -339,6 +346,7 @@ export function PublicSlotCalendar({
               bookLabel={copy.bookSlot}
               emptyLabel={copy.empty}
               onSelect={onSelect}
+              lang={lang}
             />
           </div>
 
@@ -366,7 +374,7 @@ export function PublicSlotCalendar({
                 {hours.map((hour) => (
                   <React.Fragment key={hour}>
                     <div className="sticky start-0 z-10 border-b border-e border-gray-100 bg-white px-1 py-2 text-end text-xs font-semibold text-gray-400 dark:border-gray-800 dark:bg-gray-900">
-                      <span dir="ltr">{hourLabel(hour)}</span>
+                      <span dir="ltr">{hourLabel(hour, lang)}</span>
                     </div>
                     {columns.map((doctor) => {
                       const cell = selectedPlan?.byDoctorHour.get(`${doctor.public_id}|${hour}`) ?? EMPTY_CELL;
@@ -379,6 +387,7 @@ export function PublicSlotCalendar({
                             selectedId={selectedId}
                             bookedLabel={copy.unavailableTime}
                             bookLabel={copy.bookSlot}
+                            lang={lang}
                           />
                         </div>
                       );
@@ -401,6 +410,7 @@ function HourList({
   bookLabel,
   emptyLabel,
   onSelect,
+  lang,
 }: {
   plan?: DayPlan;
   doctorId?: string;
@@ -409,6 +419,7 @@ function HourList({
   bookLabel: string;
   emptyLabel: string;
   onSelect: (slot: PublicSlot) => void;
+  lang: PortalLocale;
 }) {
   const hours = !plan
     ? []
@@ -430,7 +441,8 @@ function HourList({
         return (
           <HourSquare
             key={hour}
-            caption={hourLabel(hour)}
+            caption={hourLabel(hour, lang)}
+            lang={lang}
             openSlots={cell.open}
             blocked={cell.blocked}
             onSelect={onSelect}

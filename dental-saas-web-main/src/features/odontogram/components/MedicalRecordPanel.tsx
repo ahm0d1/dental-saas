@@ -15,7 +15,7 @@ import { OdontogramChart } from "./OdontogramChart";
 import { ToothDetailTimeline } from "./ToothDetailTimeline";
 import { TreatmentHistoryTable } from "./TreatmentHistoryTable";
 import { WholeMouthTreatmentsPanel } from "./WholeMouthTreatmentsPanel";
-import { formatChartToothLabel, getChartToothNumber, getToothLocationName } from "../utils/toothNames";
+import { formatChartToothLabel, getListedToothNumber, getToothLocationName } from "../utils/toothNames";
 import { groupNotesByToothRow } from "../utils/groupNotesByToothRow";
 
 interface MedicalRecordPanelProps {
@@ -27,6 +27,8 @@ interface MedicalRecordPanelProps {
   toothNotes?: ToothNote[];
   onRefresh?: () => void | Promise<void>;
   chartMaxWidthPx?: number;
+  /** Undefined while the patient record is still loading. Null means the age is unknown. */
+  patientAge?: number | null;
 }
 
 export const MedicalRecordPanel: React.FC<MedicalRecordPanelProps> = ({
@@ -38,6 +40,7 @@ export const MedicalRecordPanel: React.FC<MedicalRecordPanelProps> = ({
   toothNotes = [],
   onRefresh,
   chartMaxWidthPx = 360,
+  patientAge,
 }) => {
   const { t, locale } = useLocale();
   const { role } = useRole();
@@ -200,6 +203,7 @@ export const MedicalRecordPanel: React.FC<MedicalRecordPanelProps> = ({
             recordMode={recording}
             isLoading={isLoading}
             chartMaxWidthPx={chartMaxWidthPx}
+            patientAge={patientAge}
           />
         </div>
 
@@ -221,21 +225,21 @@ export const MedicalRecordPanel: React.FC<MedicalRecordPanelProps> = ({
                     {recordingTeeth.length === 1
                       ? t("odontogram.assignServiceTitle", "Service for tooth {tooth}").replace(
                           "{tooth}",
-                          getChartToothNumber(recordingTeeth[0])
+                          getListedToothNumber(recordingTeeth[0])
                         )
                       : t("odontogram.assignServicesTitle", "Services for {count} teeth").replace(
                           "{count}",
                           String(recordingTeeth.length)
                         )}
                   </h4>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {recordingTeeth.length === 1
-                      ? getToothLocationName(recordingTeeth[0], locale)
-                      : t(
-                          "odontogram.sameServicesOnTeeth",
-                          "Each service is saved once and applied to every selected tooth, at the price you set."
-                        )}
-                  </p>
+                  {recordingTeeth.length > 1 && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      {t(
+                        "odontogram.sameServicesOnTeeth",
+                        "Each service is saved once and applied to every selected tooth, at the price you set."
+                      )}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -247,7 +251,7 @@ export const MedicalRecordPanel: React.FC<MedicalRecordPanelProps> = ({
               </div>
               <div className="mb-3 flex flex-wrap gap-1.5" data-testid="selected-recording-teeth">
                 {recordingTeeth.map((number) => {
-                  const label = formatChartToothLabel(number, locale);
+                  const label = formatChartToothLabel(number);
                   return (
                     <button
                       key={number}
@@ -301,7 +305,7 @@ export const MedicalRecordPanel: React.FC<MedicalRecordPanelProps> = ({
                   {justAddedByTooth.map((group) => (
                     <section key={group.toothNumber} data-testid={`just-added-tooth-${group.toothNumber}`}>
                       <h5 className="mb-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300">
-                        <span dir="ltr">{formatChartToothLabel(group.toothNumber, locale)}</span>
+                        <span dir="ltr" title={getToothLocationName(group.toothNumber, "en")}>{formatChartToothLabel(group.toothNumber)}</span>
                       </h5>
                       <ul className="space-y-1.5">
                         {group.rows.map((row) => (

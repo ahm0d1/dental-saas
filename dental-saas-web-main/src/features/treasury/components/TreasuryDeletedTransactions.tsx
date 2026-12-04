@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useEnumLabels, useLocale } from "@/hooks";
 import { isPaymentMethod } from "@/types";
 import { TreasuryDeletedTransaction } from "../types";
@@ -20,7 +20,7 @@ function methodLabel(
 }
 
 export function TreasuryDeletedTransactions({ rows, timezone }: TreasuryDeletedTransactionsProps) {
-  const { t, formatCurrency } = useLocale();
+  const { t, locale, formatCurrency } = useLocale();
   const { getLabel } = useEnumLabels();
   if (rows.length === 0) return null;
 
@@ -34,7 +34,7 @@ export function TreasuryDeletedTransactions({ rows, timezone }: TreasuryDeletedT
       </h2>
       <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
         {rows.map((row) => {
-          const when = clinicDateAndTimeFromIso(row.deleted_at, timezone)?.time ?? "";
+          const when = clinicTimeLabel(row.deleted_at, timezone, locale === "ar");
           const who = row.deleted_by?.name ?? t("treasury.unknownUser", "Unknown");
           const detail = row.patient_name?.trim() || row.description?.trim() || "—";
           return (

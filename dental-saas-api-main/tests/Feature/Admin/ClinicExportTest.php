@@ -10,11 +10,14 @@ use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\PersonalAccessToken;
 use App\Models\Prescription;
+use App\Models\StaffNotification;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\XrayAttachment;
+use App\Services\Admin\ClinicExportService;
 use App\Support\Tenancy\CurrentTenant;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -74,7 +77,10 @@ class ClinicExportTest extends TestCase
             'prescription_letterhead_path' => 'prescription-letterheads/'.$clinic->id.'/letter.png',
         ]);
 
+        $notice = StaffNotification::query()->create(['type' => 'booking.new', 'entity_id' => $patient->id, 'body' => 'Clinic notice']);
+
         app(CurrentTenant::class)->set($other->id);
+        $otherNotice = StaffNotification::query()->create(['type' => 'booking.new', 'entity_id' => $patient->id, 'body' => 'Other notice']);
         $guest = User::factory()->doctor()->create();
         $guestHash = (string) $guest->password_hash;
         $otherPatient = Patient::factory()->create(['tenant_id' => $other->id]);
@@ -134,9 +140,20 @@ class ClinicExportTest extends TestCase
         $this->assertStringNotContainsString('password_hash', $body);
         $this->assertStringNotContainsString('"remember_token"', $body);
 
-        foreach (['personal_access_tokens', 'sessions', 'password_reset_tokens', 'idempotency_keys', 'roles', 'admin_users', 'admin_audit_logs'] as $excluded) {
+        foreach (['personal_access_tokens', 'sessions', 'password_reset_tokens', 'roles', 'admin_users', ...array_keys(ClinicExportService::EXCLUDED_TABLES)] as $excluded) {
             $this->assertArrayNotHasKey($excluded, $payload['tables']);
         }
+
+        $this->assertSame(app(ClinicExportService::class)->exportedTables(), array_keys($payload['tables']));
+        foreach ($payload['tables'] as $table => $rows) {
+            $this->assertSame($payload['meta']['counts'][$table], count($rows), $table);
+        }
+        $noticeIds = array_column($payload['tables']['staff_notifications'], 'id');
+        $this->assertContains($notice->id, $noticeIds);
+        $this->assertNotContains($otherNotice->id, $noticeIds);
+
+        $exportedOwner = collect($payload['tables']['users'])->firstWhere('id', $owner->id);
+        $this->assertSame(ClinicExportService::USER_COLUMNS, array_keys($exportedOwner));
 
         $files = collect($payload['files']);
         $this->assertTrue($files->contains(fn (array $file): bool => $file['disk'] === 'media' && $file['path'] === $xrayPath && $file['row_id'] === $xray->id));
@@ -154,6 +171,31 @@ class ClinicExportTest extends TestCase
 
         $shown = $this->getJson('/admin/clinics/'.$clinic->id)->assertOk();
         $this->assertSame($log->created_at?->toIso8601String(), $shown->json('data.last_exported_at'));
+    }
+
+    public function test_every_clinic_table_is_exported_or_left_out_on_purpose(): void
+    {
+        $tenantTables = collect(DB::select(
+            "select table_name from information_schema.columns where table_schema = current_schema() and column_name = 'tenant_id'"
+        ))->pluck('table_name')->sort()->values()->all();
+        $exported = app(ClinicExportService::class)->exportedTables();
+        $excluded = array_keys(ClinicExportService::EXCLUDED_TABLES);
+
+        $this->assertSame([], array_values(array_diff($tenantTables, $exported, $excluded)), 'A table with tenant_id is neither exported nor in EXCLUDED_TABLES.');
+        $this->assertSame([], array_values(array_intersect($exported, $excluded)));
+        $this->assertSame([], array_values(array_diff($excluded, $tenantTables)), 'EXCLUDED_TABLES names a table that does not exist.');
+        $this->assertSame(count($exported), count(array_unique($exported)));
+    }
+
+    public function test_every_users_column_is_exported_or_hidden_on_purpose(): void
+    {
+        $columns = Schema::getColumnListing('users');
+        $decided = [...ClinicExportService::USER_COLUMNS, ...ClinicExportService::USER_HIDDEN_COLUMNS];
+
+        sort($columns);
+        sort($decided);
+
+        $this->assertSame($columns, $decided, 'Add the new users column to USER_COLUMNS or USER_HIDDEN_COLUMNS.');
     }
 
     public function test_a_failed_stream_does_not_record_the_export(): void

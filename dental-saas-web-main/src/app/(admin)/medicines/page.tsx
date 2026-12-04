@@ -12,6 +12,7 @@ import { medicinesApi } from "@/features/medicines/api/medicinesApi";
 import { MedicineFormModal } from "@/features/medicines/components/MedicineFormModal";
 import { PencilIcon, TrashBinIcon, PlusIcon, SearchIcon } from "@/icons";
 import { ApiError } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type MedicineFilters = {
   search: string;
@@ -29,6 +30,7 @@ function displayOrDash(value: string | null | undefined) {
 
 function MedicinesPageContent() {
   const { t } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const canManage = useCan("medicine:manage");
 
@@ -104,7 +106,7 @@ function MedicinesPageContent() {
       "{name}",
       medicine.name
     );
-    if (!confirm(message)) return;
+    if (!(await confirm({ title: message, confirmLabel: t("common.deactivate", "Deactivate") }))) return;
 
     try {
       await medicinesApi.deactivateMedicine(medicine.id);
@@ -173,7 +175,7 @@ function MedicinesPageContent() {
           <button
             type="button"
             onClick={() => handleOpenEdit(item)}
-            className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+            className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-brand-400 dark:hover:bg-gray-800 rounded-lg transition-colors"
             title={t("common.edit", "Edit")}
             aria-label={t("common.edit", "Edit")}
           >
@@ -211,6 +213,7 @@ function MedicinesPageContent() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">

@@ -74,6 +74,8 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const dateRef = useRef(date);
   dateRef.current = date;
   const dateInputId = `appt-date-${useId().replace(/:/g, "")}`;
+  // The panel renders its body a render after opening, so the calendar attaches when the input mounts.
+  const [dateInput, setDateInput] = useState<HTMLInputElement | null>(null);
   const [time, setTime] = useState("");
   const [editExtraTime, setEditExtraTime] = useState<string | null>(null);
   const [durationMinutes, setDurationMinutes] = useState(30);
@@ -261,8 +263,8 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
     "w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden";
 
   useLayoutEffect(() => {
-    if (!isOpen) return;
-    const instance = flatpickr(`#${dateInputId}`, {
+    if (!dateInput) return;
+    const instance = flatpickr(dateInput, {
       dateFormat: "Y-m-d",
       defaultDate: dateRef.current || undefined,
       ...(isEdit ? {} : { minDate }),
@@ -275,21 +277,17 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
       onChange: (_dates, dateStr) => setDate(dateStr),
     });
 
-    return () => {
-      if (!Array.isArray(instance)) instance.destroy();
-    };
-  }, [dateInputId, isEdit, isOpen, locale, minDate]);
+    return () => instance.destroy();
+  }, [dateInput, isEdit, locale, minDate]);
 
   useEffect(() => {
-    const input = document.getElementById(dateInputId) as
-      | (HTMLInputElement & { _flatpickr?: flatpickr.Instance })
-      | null;
-    const instance = input?._flatpickr;
+    const instance = (dateInput as (HTMLInputElement & { _flatpickr?: flatpickr.Instance }) | null)
+      ?._flatpickr;
     if (!instance) return;
     if ((date || "") !== instance.input.value) {
       instance.setDate(date || "", false);
     }
-  }, [date, dateInputId]);
+  }, [date, dateInput]);
 
   const fieldLabels: Record<string, string> = {
     patient_id: t("appointments.patient", "Patient"),
@@ -354,6 +352,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
           value={serviceId}
           enableQuickAdd
           required
+          autoSelectDefault={isOpen && !appointment}
           error={fieldErrors.service_id}
           onChange={(id, service) => {
             setServiceId(id);
@@ -373,6 +372,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
           >
             <div className="relative">
               <input
+                ref={setDateInput}
                 id={dateInputId}
                 required
                 onChange={(e) => setDate(e.target.value)}

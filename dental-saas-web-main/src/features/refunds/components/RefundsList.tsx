@@ -15,6 +15,7 @@ import { refundsApi } from "@/features/refunds/api/refundsApi";
 import { REFUND_REASON_CODES } from "@/features/refunds/constants/refundReasons";
 import { RefundTypeBadge } from "@/features/refunds/components/RefundTypeBadge";
 import { SearchIcon } from "@/icons";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 export function RefundsList() {
   const { t, formatCurrency, formatDateTime } = useLocale();
@@ -99,7 +100,7 @@ export function RefundsList() {
       cell: (row) => (
         <Link
           href={`/invoices/${row.invoice_id}`}
-          className="font-mono text-sm font-medium text-brand-500 hover:text-brand-600"
+          className="font-mono text-sm font-medium text-brand-500 hover:text-brand-600 dark:text-brand-400 dark:hover:text-brand-300"
         >
           #{row.invoice_id.slice(0, 8)}
         </Link>
@@ -232,42 +233,36 @@ export function RefundsList() {
                 placeholder={t("refunds.searchPlaceholder", "Search by patient name or invoice number...")}
                 icon={<SearchIcon className="w-4 h-4 fill-current" />}
               />
-              <select
+              <SelectMenu
+                aria-label={t("refunds.reason", "Reason")}
                 value={filters.reason_code}
-                onChange={(e) => setFilter("reason_code", e.target.value)}
-                className="h-10 min-w-[160px] rounded-[10px] border border-gray-200 bg-surface px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-              >
-                <option value="">{t("refunds.allReasons", "All reasons")}</option>
-                {reasonOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={(next) => setFilter("reason_code", next)}
+                className="h-10 w-auto min-w-[160px]"
+                options={[
+                  { value: "", label: t("refunds.allReasons", "All reasons") },
+                  ...reasonOptions.map((opt) => ({ value: opt.value, label: opt.label })),
+                ]}
+              />
+              <SelectMenu
+                aria-label={t("refunds.method", "Refund method")}
                 value={filters.method}
-                onChange={(e) => setFilter("method", e.target.value)}
-                className="h-10 min-w-[140px] rounded-[10px] border border-gray-200 bg-surface px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-              >
-                <option value="">{t("refunds.allMethods", "All methods")}</option>
-                {methodOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={(next) => setFilter("method", next)}
+                className="h-10 w-auto min-w-[140px]"
+                options={[
+                  { value: "", label: t("refunds.allMethods", "All methods") },
+                  ...methodOptions.map((opt) => ({ value: opt.value, label: opt.label })),
+                ]}
+              />
+              <SelectMenu
+                aria-label={t("refunds.allStaff", "All staff")}
                 value={filters.refunded_by}
-                onChange={(e) => setFilter("refunded_by", e.target.value)}
-                className="h-10 min-w-[140px] rounded-[10px] border border-gray-200 bg-surface px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-              >
-                <option value="">{t("refunds.allStaff", "All staff")}</option>
-                {summary.performers.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setFilter("refunded_by", next)}
+                className="h-10 w-auto min-w-[140px]"
+                options={[
+                  { value: "", label: t("refunds.allStaff", "All staff") },
+                  ...summary.performers.map((person) => ({ value: person.id, label: person.name })),
+                ]}
+              />
               <DateFilter
                 id="refund-date-from"
                 showLabel={false}

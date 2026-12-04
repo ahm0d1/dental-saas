@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api";
 import { Invoice, PaymentMethod, RefundReasonCode, RefundType } from "@/types";
 import { refundsApi } from "../api/refundsApi";
 import { invoiceOutstanding, invoicePaidAmount, refundableByMethod, REFUND_REASON_CODES, REFUND_REASON_NOTE_MAX } from "../constants/refundReasons";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 interface RefundFormModalProps {
   isOpen: boolean;
@@ -38,7 +39,7 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
   const { t, formatCurrency } = useLocale();
   const { toast } = useToast();
   const { getOptions, getLabel } = useEnumLabels();
-  const confirmCashOut = useCashOutCheck(isOpen);
+  const { check: confirmCashOut, dialog: cashOutDialog } = useCashOutCheck(isOpen);
 
   const reasonOptions = getOptions("refundReason", REFUND_REASON_CODES);
   const isFull = mode === "full";
@@ -117,7 +118,7 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!invoice || !canConfirm || !reasonCode) return;
-    if (method === "cash" && !confirmCashOut(refundAmount.toFixed(2))) return;
+    if (method === "cash" && !(await confirmCashOut(refundAmount.toFixed(2)))) return;
 
     setIsSubmitting(true);
     setGeneralError(null);
@@ -238,19 +239,18 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
 
         {!isFull && (invoice.payments || []).length > 0 && (
           <FormField label={t("refunds.originalPayment", "Original payment (optional)")} error={fieldErrors.refunded_payment_id}>
-            <select
+            <SelectMenu
               aria-label={t("refunds.originalPayment", "Original payment (optional)")}
               value={refundedPaymentId}
-              onChange={(e) => setRefundedPaymentId(e.target.value)}
-              className="h-10 w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 text-sm text-gray-900 dark:text-white"
-            >
-              <option value="">{t("refunds.originalPaymentPlaceholder", "Not linked")}</option>
-              {(invoice.payments || []).map((payment) => (
-                <option key={payment.id} value={payment.id}>
-                  {formatCurrency(nonNegative(Number(payment.amount) || 0))} · {getLabel("paymentMethod", payment.method) || payment.method}
-                </option>
-              ))}
-            </select>
+              onChange={setRefundedPaymentId}
+              options={[
+                { value: "", label: t("refunds.originalPaymentPlaceholder", "Not linked") },
+                ...(invoice.payments || []).map((payment) => ({
+                  value: payment.id,
+                  label: `${formatCurrency(nonNegative(Number(payment.amount) || 0))} · ${getLabel("paymentMethod", payment.method) || payment.method}`,
+                })),
+              ]}
+            />
           </FormField>
         )}
 
@@ -259,19 +259,15 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
           required
           error={fieldErrors.reason || fieldErrors.reason_code}
         >
-          <select
+          <SelectMenu
             aria-label={t("refunds.reason", "Reason")}
             value={reasonCode}
-            onChange={(e) => handleReasonChange(e.target.value as RefundReasonCode | "")}
-            className="h-10 w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 text-sm text-gray-900 dark:text-white"
-          >
-            <option value="">{t("refunds.reasonPlaceholder", "Select a reason")}</option>
-            {reasonOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => handleReasonChange(next as RefundReasonCode | "")}
+            options={[
+              { value: "", label: t("refunds.reasonPlaceholder", "Select a reason") },
+              ...reasonOptions.map((option) => ({ value: option.value, label: option.label })),
+            ]}
+          />
         </FormField>
 
         {isOther && (
@@ -294,27 +290,23 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
         )}
 
         <FormField label={t("refunds.method", "Refund method")} required error={fieldErrors.method}>
-          <select
+          <SelectMenu
             aria-label={t("refunds.method", "Refund method")}
             value={method}
-            onChange={(e) => {
-              const next = e.target.value as PaymentMethod;
+            onChange={(next) => {
               const room = rooms.find((item) => item.method === next);
-              setMethod(next);
+              setMethod(next as PaymentMethod);
               if (room) {
                 setAmount((current) => Math.min(money(current), room.piasters / 100));
               }
             }}
-            className="h-10 w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 text-sm text-gray-900 dark:text-white"
-          >
-            {rooms.map((room) => (
-              <option key={room.method} value={room.method}>
-                {t("refunds.methodUpTo", "{method} — up to {max}")
-                  .replace("{method}", getLabel("paymentMethod", room.method))
-                  .replace("{max}", room.left)}
-              </option>
-            ))}
-          </select>
+            options={rooms.map((room) => ({
+              value: room.method,
+              label: t("refunds.methodUpTo", "{method} — up to {max}")
+                .replace("{method}", getLabel("paymentMethod", room.method))
+                .replace("{max}", room.left),
+            }))}
+          />
         </FormField>
 
         {refundAmount > 0 && (
@@ -368,6 +360,7 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
           </button>
         </div>
       </form>
+      {cashOutDialog}
     </Modal>
   );
 };

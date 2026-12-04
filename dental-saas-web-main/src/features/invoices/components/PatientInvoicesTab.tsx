@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api";
 import ToothSpinner from "@/components/common/ToothSpinner";
 import { InvoiceDetailModal } from "./InvoiceDetailModal";
 import { EyeIcon, PageIcon } from "@/icons";
+import { SelectMenu } from "@/components/form/SelectMenu";
 import { paymentsApi } from "@/features/payments/api/paymentsApi";
 import { Modal } from "@/components/ui/modal";
 
@@ -337,17 +338,15 @@ export const PatientInvoicesTab: React.FC<PatientInvoicesTabProps> = ({ patientI
               <label className="block text-xs font-semibold text-gray-500 mb-1">
                 {t("patientProfile.paymentMethod", "Payment Method")}
               </label>
-              <select
+              <SelectMenu
+                aria-label={t("patientProfile.paymentMethod", "Payment Method")}
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}
-                className="w-full h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
-              >
-                {getOptions("paymentMethod", NEW_ENTRY_PAYMENT_METHODS).map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setPaymentMethod(next as typeof paymentMethod)}
+                options={getOptions("paymentMethod", NEW_ENTRY_PAYMENT_METHODS).map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
             </div>
 
             <div>

@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\InvoiceStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\V1\InvoiceListResource;
 use App\Http\Resources\V1\InvoiceResource;
 use App\Models\Invoice;
+use App\Models\Patient;
 use App\Services\InvoiceService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class InvoiceController extends Controller
 {
@@ -19,6 +22,17 @@ class InvoiceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        // A malformed id or date reached Postgres and came back as a 500.
+        $request->validate([
+            'status' => ['nullable', Rule::enum(InvoiceStatus::class)],
+            'patient_id' => ['nullable', 'uuid'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer', 'min:1'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
         $perPage = (int) $request->query('per_page', 15);
         $perPage = min(max($perPage, 1), 50);
 
@@ -59,9 +73,10 @@ class InvoiceController extends Controller
         );
     }
 
-    public function patientSummary(string $patientId): JsonResponse
+    public function patientSummary(Patient $patient): JsonResponse
     {
-        $summary = $this->invoiceService->getPatientSummary($patientId);
+        // Bound (tenant-scoped) so another clinic's or an unknown patient id answers 404, not zeros.
+        $summary = $this->invoiceService->getPatientSummary($patient->id);
 
         return $this->successResponse($summary, 'Patient invoice summary retrieved successfully.');
     }

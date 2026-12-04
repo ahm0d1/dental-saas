@@ -44,9 +44,11 @@ import { TreasuryHeader } from "./TreasuryHeader";
 import { TreasuryHistory } from "./TreasuryHistory";
 import { TreasurySummary } from "./TreasurySummary";
 import { TreasuryTransactions } from "./TreasuryTransactions";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export function TreasuryView() {
   const { t } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -146,7 +148,11 @@ export function TreasuryView() {
   }
 
   async function handleDelete(movement: CashMovement) {
-    if (!window.confirm(t("treasury.confirmDelete", "Delete this cash movement?"))) return;
+    const ok = await confirm({
+      title: t("treasury.confirmDelete", "Delete this cash movement?"),
+      confirmLabel: t("common.delete", "Delete"),
+    });
+    if (!ok) return;
     try {
       await deleteMovement.mutateAsync(movement.id);
       toast.success(t("treasury.deleted", "Cash movement deleted."));
@@ -186,6 +192,7 @@ export function TreasuryView() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       {canReview ? (
         <OwnerAttentionBanner
           status={status}

@@ -15,6 +15,8 @@ import {
   validateTemplateDurationMinutes,
 } from "@/features/treatments/utils/treatmentFormUtils";
 import { parseWholeUnitAmount, toWholeUnitAmount, wholeUnitMoneyInputProps } from "@/lib/wholeUnitMoneyInput";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 const treatmentCategories: TreatmentCategory[] = [
   "medical",
@@ -57,6 +59,7 @@ export const TreatmentTemplateEditor: React.FC<TreatmentTemplateEditorProps> = (
   header,
 }) => {
   const { t, locale } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const [serviceKind, setServiceKind] = useState<ServiceEditorKind>("treatment");
   const [form, setForm] = useState<TreatmentTemplatePayload>(emptyTreatmentTemplate());
@@ -137,7 +140,11 @@ export const TreatmentTemplateEditor: React.FC<TreatmentTemplateEditorProps> = (
 
   const destroy = async () => {
     if (!template) return;
-    if (!window.confirm(t("services.deleteConfirm", "Delete this service? This can't be undone."))) return;
+    const ok = await confirm({
+      title: t("services.deleteConfirm", "Delete this service? This can't be undone."),
+      confirmLabel: t("common.delete", "Delete"),
+    });
+    if (!ok) return;
     setGeneralError(null);
     setFieldErrors({});
     try {
@@ -170,6 +177,7 @@ export const TreatmentTemplateEditor: React.FC<TreatmentTemplateEditorProps> = (
 
   return (
     <div className="space-y-5">
+      {confirmDialog}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">{header}</div>
         <div className="flex flex-wrap items-center gap-3">
@@ -204,7 +212,7 @@ export const TreatmentTemplateEditor: React.FC<TreatmentTemplateEditorProps> = (
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)] lg:items-start">
         <section className={cardClass}>
           <h2 className={`${cardTitleClass} mb-5`}>
-            <ListIcon className="size-5 text-brand-500" />
+            <ListIcon className="size-5 text-brand-500 dark:text-brand-400" />
             {t("services.detailsTitle", "Service details")}
           </h2>
           <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
@@ -262,17 +270,15 @@ export const TreatmentTemplateEditor: React.FC<TreatmentTemplateEditorProps> = (
             {serviceKind === "treatment" && (
               <>
                 <FormField label={t("treatments.category", "Category")} required>
-                  <select
+                  <SelectMenu
+                    aria-label={t("treatments.category", "Category")}
                     value={form.category === "visit" ? "medical" : form.category}
-                    onChange={(event) => setForm({ ...form, category: event.target.value as TreatmentCategory })}
-                    className={fieldClass}
-                  >
-                    {treatmentCategories.map((category) => (
-                      <option key={category} value={category}>
-                        {t(`treatments.categories.${category}`, category)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => setForm({ ...form, category: next as TreatmentCategory })}
+                    options={treatmentCategories.map((category) => ({
+                      value: category,
+                      label: t(`treatments.categories.${category}`, category),
+                    }))}
+                  />
                 </FormField>
                 <FormField label={t("services.appliesTo", "Applies to")}>
                   <div role="radiogroup" aria-label={t("services.appliesTo", "Applies to")} className={segmentGroupClass}>
@@ -313,7 +319,7 @@ export const TreatmentTemplateEditor: React.FC<TreatmentTemplateEditorProps> = (
         <div className="space-y-5">
           <section className={cardClass}>
             <h2 className={`${cardTitleClass} mb-4`}>
-              <DollarLineIcon className="size-5 text-brand-500" />
+              <DollarLineIcon className="size-5 text-brand-500 dark:text-brand-400" />
               {t("services.priceDurationTitle", "Price & duration")}
             </h2>
             <div className="space-y-4">

@@ -177,7 +177,7 @@ class TreasuryClosingTest extends TestCase
         $this->assertSame(1, $this->closings()->count());
     }
 
-    public function test_reopened_day_stays_open_until_a_later_day_closes(): void
+    public function test_reopened_day_stays_open_until_it_is_closed_by_hand(): void
     {
         Payment::factory()->create(['amount' => 200, 'method' => 'cash']);
         $this->postJson('/api/v1/treasury/days/2026-11-06/close')->assertOk();
@@ -193,18 +193,48 @@ class TreasuryClosingTest extends TestCase
         $this->travelTo(Carbon::parse('2026-11-07 08:00:00', 'UTC'));
         Payment::factory()->create(['amount' => 30, 'method' => 'cash']);
 
+        // The later day waits too: closing it would close the reopened day automatically.
+        $this->travelTo(Carbon::parse('2026-11-07 19:31:00', 'UTC'));
+        $this->runAutoClose();
+        $this->getJson('/api/v1/treasury/days/2026-11-06')->assertJsonPath('data.status', 'open');
+        $this->getJson('/api/v1/treasury/days/2026-11-07')->assertJsonPath('data.status', 'open');
+
+        $this->postJson('/api/v1/treasury/days/2026-11-07/close')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['business_date'])
+            ->assertJsonFragment(['business_date' => [__('treasury.reopened_day_open', ['date' => '2026-11-06'])]]);
+        $this->assertSame(0, $this->closings()->whereNull('reopened_at')->count());
+
+        $this->postJson('/api/v1/treasury/days/2026-11-06/close', ['counted_cash' => 200])
+            ->assertOk()
+            ->assertJsonPath('data.closing.auto_closed', false)
+            ->assertJsonPath('data.closing.counted_cash', '200.00');
+
+        $this->travelTo(Carbon::parse('2026-11-08 19:31:00', 'UTC'));
+        $this->runAutoClose();
+        $this->getJson('/api/v1/treasury/days/2026-11-07')
+            ->assertJsonPath('data.status', 'closed')
+            ->assertJsonPath('data.closing.auto_closed', true)
+            ->assertJsonPath('data.opening_cash', '200.00')
+            ->assertJsonPath('data.cash.expected', '230.00');
+        $this->getJson('/api/v1/treasury/status')->assertJsonPath('data.pending_count_dates', ['2026-11-07']);
+    }
+
+    public function test_a_reopened_day_left_without_money_rows_still_holds_back_later_days(): void
+    {
+        $payment = Payment::factory()->create(['amount' => 200, 'method' => 'cash']);
+        $this->postJson('/api/v1/treasury/days/2026-11-06/close')->assertOk();
+        $this->deleteJson('/api/v1/treasury/days/2026-11-06/close')->assertOk();
+        // The fix on the reopened day removed its only payment.
+        $payment->delete();
+
+        $this->travelTo(Carbon::parse('2026-11-07 08:00:00', 'UTC'));
+        Payment::factory()->create(['amount' => 30, 'method' => 'cash']);
         $this->travelTo(Carbon::parse('2026-11-07 19:31:00', 'UTC'));
         $this->runAutoClose();
 
-        $this->getJson('/api/v1/treasury/days/2026-11-06')
-            ->assertJsonPath('data.status', 'closed')
-            ->assertJsonPath('data.closing.auto_closed', true)
-            ->assertJsonPath('data.closing.counted_cash', null);
-        $this->getJson('/api/v1/treasury/days/2026-11-07')
-            ->assertJsonPath('data.status', 'closed')
-            ->assertJsonPath('data.opening_cash', '200.00')
-            ->assertJsonPath('data.cash.expected', '230.00');
-        $this->getJson('/api/v1/treasury/status')->assertJsonPath('data.pending_count_dates', ['2026-11-06', '2026-11-07']);
+        $this->getJson('/api/v1/treasury/days/2026-11-07')->assertJsonPath('data.status', 'open');
+        $this->getJson('/api/v1/treasury/days/2026-11-06')->assertJsonPath('data.status', 'open');
     }
 
     public function test_auto_close_is_in_the_audit_log_as_a_system_action(): void

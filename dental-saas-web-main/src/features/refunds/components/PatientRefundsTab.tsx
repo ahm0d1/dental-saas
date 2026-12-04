@@ -69,7 +69,7 @@ export const PatientRefundsTab: React.FC<PatientRefundsTabProps> = ({ patientId,
           <button
             type="button"
             onClick={() => onOpenInvoice(row.invoice_id)}
-            className="font-mono text-sm font-medium text-brand-500 hover:text-brand-600"
+            className="font-mono text-sm font-medium text-brand-500 hover:text-brand-600 dark:text-brand-400 dark:hover:text-brand-300"
           >
             #{row.invoice_id.slice(0, 8)}
           </button>

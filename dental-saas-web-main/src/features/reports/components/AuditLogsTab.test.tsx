@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { pickComboboxOption } from "@/test/pickComboboxOption";
 import { AuditLogsTab } from "./AuditLogsTab";
 
 const api = vi.hoisted(() => ({
@@ -57,9 +59,8 @@ describe("AuditLogsTab", () => {
     expect(await screen.findAllByText("Treasury day closing")).not.toHaveLength(0);
     expect(screen.getByText("System")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole("combobox", { name: /Resource/ }), {
-      target: { value: "App\\Models\\CashClosing" },
-    });
+    const user = userEvent.setup();
+    await pickComboboxOption(user, /Resource/, "Treasury day closing");
 
     await waitFor(() => {
       expect(api.getAuditLogs).toHaveBeenLastCalledWith(

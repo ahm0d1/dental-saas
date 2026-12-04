@@ -12,6 +12,7 @@ import { clinicTodayDateString } from "@/features/lab-works/utils/labWorkDates";
 import { ServiceSelect } from "@/features/treatments/components/ServiceSelect";
 import { useLocale, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
+import { formatTimeAmPm } from "@/lib/dateUtils";
 import { WaitlistEntry } from "../types";
 import { useCreateWaitlistEntry, useUpdateWaitlistEntry } from "../hooks/useWaitlistMutations";
 import {
@@ -28,6 +29,8 @@ import {
   WaitlistFormValues,
   WaitlistPeriod,
 } from "../utils/waitlistFormPayload";
+import { DateInput } from "@/components/form/DateInput";
+import { TimeSelect } from "@/components/form/TimeSelect";
 
 interface WaitlistEntryModalProps {
   isOpen: boolean;
@@ -46,7 +49,8 @@ const periodButtonClass = (active: boolean) =>
   }`;
 
 export const WaitlistEntryModal: React.FC<WaitlistEntryModalProps> = ({ isOpen, onClose, entry }) => {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const isArabic = locale === "ar";
   const { toast } = useToast();
   const { timezone, schedule } = useClinicHours();
   const createEntry = useCreateWaitlistEntry();
@@ -152,14 +156,14 @@ export const WaitlistEntryModal: React.FC<WaitlistEntryModalProps> = ({ isOpen, 
       ? [{
           value: "morning" as const,
           label: t("waitlist.periodMorning", "Morning"),
-          hint: `${presets.morning.from}–${presets.morning.to}`,
+          hint: `${formatTimeAmPm(presets.morning.from, isArabic)}–${formatTimeAmPm(presets.morning.to, isArabic)}`,
         }]
       : []),
     ...(presets.evening
       ? [{
           value: "evening" as const,
           label: t("waitlist.periodEvening", "Evening"),
-          hint: `${presets.evening.from}–${presets.evening.to}`,
+          hint: `${formatTimeAmPm(presets.evening.from, isArabic)}–${formatTimeAmPm(presets.evening.to, isArabic)}`,
         }]
       : []),
     { value: "any", label: t("waitlist.periodAny", "Any time") },
@@ -211,6 +215,7 @@ export const WaitlistEntryModal: React.FC<WaitlistEntryModalProps> = ({ isOpen, 
           <ServiceSelect
             kind="visit"
             value={form.treatmentTemplateId}
+            autoSelectDefault={isOpen && !isEdit}
             error={fieldErrors.treatment_template_id}
             onChange={(treatmentTemplateId, service) => {
               setForm((current) => ({
@@ -227,13 +232,12 @@ export const WaitlistEntryModal: React.FC<WaitlistEntryModalProps> = ({ isOpen, 
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label={t("waitlist.dateFrom", "From date")} required error={fieldErrors.date_from}>
-              <input
-                type="date"
+              <DateInput
                 dir="ltr"
                 min={isEdit ? undefined : today}
                 aria-label={t("waitlist.dateFrom", "From date")}
                 value={form.dateFrom}
-                onChange={(event) => patch({ dateFrom: event.target.value })}
+                onChange={(dateFrom) => patch({ dateFrom })}
                 className={inputClass}
               />
             </FormField>
@@ -242,13 +246,12 @@ export const WaitlistEntryModal: React.FC<WaitlistEntryModalProps> = ({ isOpen, 
               error={fieldErrors.date_to}
               hint={t("waitlist.dateToHint", "Leave empty if there is no end date.")}
             >
-              <input
-                type="date"
+              <DateInput
                 dir="ltr"
                 min={form.dateFrom || today}
                 aria-label={t("waitlist.dateTo", "To date")}
                 value={form.dateTo}
-                onChange={(event) => patch({ dateTo: event.target.value })}
+                onChange={(dateTo) => patch({ dateTo })}
                 className={inputClass}
               />
             </FormField>
@@ -278,24 +281,20 @@ export const WaitlistEntryModal: React.FC<WaitlistEntryModalProps> = ({ isOpen, 
           {form.period === "custom" && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField label={t("waitlist.timeFrom", "From")} required error={fieldErrors.time_from}>
-                <input
-                  type="time"
-                  dir="ltr"
-                  step={900}
+                <TimeSelect
+                  required
                   aria-label={t("waitlist.timeFrom", "From")}
                   value={form.timeFrom}
-                  onChange={(event) => patch({ timeFrom: event.target.value })}
+                  onChange={(timeFrom) => patch({ timeFrom })}
                   className={inputClass}
                 />
               </FormField>
               <FormField label={t("waitlist.timeTo", "To")} required error={fieldErrors.time_to}>
-                <input
-                  type="time"
-                  dir="ltr"
-                  step={900}
+                <TimeSelect
+                  required
                   aria-label={t("waitlist.timeTo", "To")}
                   value={form.timeTo}
-                  onChange={(event) => patch({ timeTo: event.target.value })}
+                  onChange={(timeTo) => patch({ timeTo })}
                   className={inputClass}
                 />
               </FormField>

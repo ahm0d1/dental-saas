@@ -31,6 +31,9 @@ class InventoryItem extends Model
 {
     use BelongsToTenant, HasFactory, HasUuids;
 
+    /** Largest value of the decimal(10,2) quantity columns. */
+    public const MAX_QUANTITY = '99999999.99';
+
     protected $fillable = [
         'name',
         'unit',

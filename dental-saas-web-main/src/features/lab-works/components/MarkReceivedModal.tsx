@@ -7,6 +7,7 @@ import ToothSpinner from "@/components/common/ToothSpinner";
 import { useClinicHours } from "@/features/clinic/hours/useClinicHours";
 import { useLocale } from "@/hooks";
 import { clinicTodayDateString } from "../utils/labWorkDates";
+import { DateInput } from "@/components/form/DateInput";
 
 const inputClass =
   "w-full h-10 px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-800 dark:text-white focus:border-brand-500 focus:outline-hidden";
@@ -49,7 +50,7 @@ export const MarkReceivedModal: React.FC<MarkReceivedModalProps> = ({ isOpen, on
         }}
       >
         <FormField label={t("labWorks.receivedOn", "Received")} required>
-          <input type="date" required className={inputClass} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
+          <DateInput required aria-label={t("labWorks.receivedOn", "Received")} className={inputClass} value={receivedOn} onChange={setReceivedOn} />
         </FormField>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200">

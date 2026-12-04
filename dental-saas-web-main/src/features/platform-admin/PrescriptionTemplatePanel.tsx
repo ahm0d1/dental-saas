@@ -23,6 +23,7 @@ import {
 } from "./prescriptionTemplate";
 import { Field, LoadingBlock, Panel } from "./ui";
 import Button from "@/components/ui/button/Button";
+import Checkbox from "@/components/form/input/Checkbox";
 
 const PREVIEW_WIDTH = 360;
 const MAX_LETTERHEAD_BYTES = 5 * 1024 * 1024;
@@ -245,7 +246,7 @@ export function PrescriptionTemplatePanel({ clinicId }: { clinicId: string }) {
           </form>
           <div>
             <label className="mb-2 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input type="checkbox" checked={showGuides} onChange={(event) => setShowGuides(event.target.checked)} />
+              <Checkbox checked={showGuides} onChange={setShowGuides} />
               {t("platformAdmin.templateShowGuides", "Show guides")}
             </label>
             <SheetPreview form={form} previewUrl={previewUrl} showGuides={showGuides} />
@@ -280,7 +281,7 @@ function PercentField({
         className="mt-1 w-full"
         onChange={(event) => onChange(event.target.value === "" ? Number.NaN : Number(event.target.value))}
       />
-      {error ? <span className="mt-1 block font-normal text-error-600">{error}</span> : null}
+      {error ? <span className="mt-1 block font-normal text-error-600 dark:text-error-400">{error}</span> : null}
     </label>
   );
 }
@@ -310,7 +311,7 @@ function SlotFields({
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium text-gray-800 dark:text-white/90">
         <label className="inline-flex items-center gap-2">
-          <input type="checkbox" checked={slot.enabled} onChange={(event) => onEnabled(event.target.checked)} />
+          <Checkbox checked={slot.enabled} onChange={onEnabled} />
           {label}
         </label>
       </legend>

@@ -1,7 +1,8 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { WaitlistFilters } from "./WaitlistFilters";
 
 vi.mock("@/hooks", () => ({
@@ -41,20 +42,24 @@ describe("WaitlistFilters", () => {
     cleanup();
   });
 
-  it("offers every status including expired and all", () => {
+  it("offers every status including expired and all", async () => {
+    const user = userEvent.setup();
     renderFilters();
-    const options = Array.from(
-      (screen.getByRole("combobox", { name: "Status" }) as HTMLSelectElement).options
-    ).map((option) => option.value);
+    await user.click(screen.getByRole("combobox", { name: "Status" }));
+    const options = within(screen.getByRole("listbox", { name: "Status" }))
+      .getAllByRole("option")
+      .map((option) => option.getAttribute("data-value"));
 
     expect(options).toEqual(["waiting", "expired", "booked", "removed", "all"]);
   });
 
-  it("reports date and sort changes", () => {
+  it("reports date and sort changes", async () => {
+    const user = userEvent.setup();
     const props = renderFilters();
 
     fireEvent.change(screen.getByLabelText("Waiting on"), { target: { value: "2026-11-20" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), { target: { value: "date_from" } });
+    await user.click(screen.getByRole("combobox", { name: "Sort" }));
+    await user.click(screen.getByRole("option", { name: "Soonest date" }));
 
     expect(props.onDateChange).toHaveBeenCalledWith("2026-11-20");
     expect(props.onSortChange).toHaveBeenCalledWith("date_from");

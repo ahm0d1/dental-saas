@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useLocale } from "@/hooks";
 import { moneySign } from "../money";
 import { TreasuryEarlierClosing } from "../types";
@@ -11,13 +11,14 @@ interface TreasuryEarlierClosingsProps {
   timezone: string;
 }
 
-function when(iso: string | null | undefined, timezone: string): string {
+function when(iso: string | null | undefined, timezone: string, isArabic: boolean): string {
   if (!iso) return "";
-  return clinicDateAndTimeFromIso(iso, timezone)?.time ?? "";
+  return clinicTimeLabel(iso, timezone, isArabic);
 }
 
 export function TreasuryEarlierClosings({ closings, timezone }: TreasuryEarlierClosingsProps) {
-  const { t, formatCurrency } = useLocale();
+  const { t, locale, formatCurrency } = useLocale();
+  const isArabic = locale === "ar";
   if (closings.length === 0) return null;
 
   const format = (value: string) =>
@@ -68,7 +69,7 @@ export function TreasuryEarlierClosings({ closings, timezone }: TreasuryEarlierC
                 <p className="text-gray-700 dark:text-gray-200">
                   {t("treasury.countedByAt", "Counted by {name} at {time}")
                     .replace("{name}", closing.counted_by.name)
-                    .replace("{time}", when(closing.counted_at, timezone))}
+                    .replace("{time}", when(closing.counted_at, timezone, isArabic))}
                 </p>
               )}
               {closing.notes ? (
@@ -80,7 +81,7 @@ export function TreasuryEarlierClosings({ closings, timezone }: TreasuryEarlierC
                 <p className="text-gray-700 dark:text-gray-200">
                   {t("treasury.reviewedByAt", "Reviewed by {name} at {time}")
                     .replace("{name}", closing.reviewed_by.name)
-                    .replace("{time}", when(closing.reviewed_at, timezone))}
+                    .replace("{time}", when(closing.reviewed_at, timezone, isArabic))}
                 </p>
               )}
               {closing.review_note ? (
@@ -89,7 +90,7 @@ export function TreasuryEarlierClosings({ closings, timezone }: TreasuryEarlierC
               <p className="text-gray-700 dark:text-gray-200">
                 {t("treasury.reopenedByAt", "Reopened by {name} at {time}")
                   .replace("{name}", reopenedBy)
-                  .replace("{time}", when(closing.reopened_at, timezone))}
+                  .replace("{time}", when(closing.reopened_at, timezone, isArabic))}
               </p>
             </article>
           );

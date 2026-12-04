@@ -10,6 +10,8 @@ import { FormField } from "@/components/common/FormField";
 import { CLINIC_WEEK_START_JS_DAY } from "@/lib/dateUtils";
 import { portalAcceptLanguage, portalCopy, PortalLocale, setPortalAcceptLanguage } from "./portalCopy";
 import type { PublicSlot } from "./PublicSlotCalendar";
+import Checkbox from "@/components/form/input/Checkbox";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 type Clinic = {
   name: string;
@@ -590,12 +592,10 @@ export function PublicBook() {
               />
             </FormField>
             <label className="sm:col-span-2 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={consent}
-                onChange={(event) => setConsent(event.target.checked)}
+                onChange={setConsent}
                 required
-                className="mt-0.5 size-4 shrink-0 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
               />
               <span>{copy.consent}</span>
             </label>
@@ -621,20 +621,16 @@ export function PublicBook() {
             <h2 className={`${CARD_TITLE_CLASS} mb-4`}>{copy.selectDateTitle}</h2>
             {clinic.doctors.length > 1 ? (
               <FormField label={copy.doctor} required className="mb-4">
-                <select
+                <SelectMenu
+                  aria-label={copy.doctor}
                   className={fieldClass}
                   value={draftDoctor}
-                  onChange={(event) => {
+                  onChange={(next) => {
                     setError(null);
-                    setDraftDoctor(event.target.value);
+                    setDraftDoctor(next);
                   }}
-                >
-                  {clinic.doctors.map((doctor) => (
-                    <option key={doctor.public_id} value={doctor.public_id}>
-                      {doctor.name}
-                    </option>
-                  ))}
-                </select>
+                  options={clinic.doctors.map((doctor) => ({ value: doctor.public_id, label: doctor.name }))}
+                />
               </FormField>
             ) : clinic.doctors.length === 1 ? (
               <p className="mb-4 text-sm text-gray-700 dark:text-gray-300">
@@ -741,7 +737,7 @@ export function PublicBook() {
               <p className="text-sm text-gray-700 dark:text-gray-200">
                 {clinicSlotFields(result.summary.start_at, result.summary.timezone).date}
                 {" · "}
-                {clinicSlotFields(result.summary.start_at, result.summary.timezone).time}
+                {slotLabel(result.summary.start_at)}
               </p>
               {cancelled ? null : canGraceCancel && result.grace_cancel_until ? (
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">

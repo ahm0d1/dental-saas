@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ToothSpinner from "@/components/common/ToothSpinner";
+import { anchoredPopupStyle, useAnchoredPopup } from "@/components/common/useAnchoredPopup";
 import { CloseLineIcon } from "@/icons";
 import { useLocale } from "@/hooks";
 
@@ -70,7 +72,7 @@ export function SearchableCombobox<T>({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listboxRef = useRef<HTMLUListElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -109,29 +111,30 @@ export function SearchableCombobox<T>({
     return options.filter(searchFor);
   }, [options, query, filterLocally, isOpen, closedLabel, getOptionLabel, getOptionSearchText]);
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setHighlightedIndex(-1);
-        setQuery(closedLabel);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [closedLabel]);
-
-  useEffect(() => {
-    if (isOpen && highlightedIndex >= 0 && listboxRef.current) {
-      const activeEl = listboxRef.current.children[highlightedIndex] as HTMLElement | undefined;
-      activeEl?.scrollIntoView?.({ block: "nearest" });
-    }
-  }, [highlightedIndex, isOpen]);
-
   const setOpen = (open: boolean) => {
     setIsOpen(open);
     onOpenChange?.(open);
   };
+
+  // Escape is stopped in the capture phase, so restoring the label has to live here.
+  const close = () => {
+    setOpen(false);
+    setHighlightedIndex(-1);
+    setQuery(closedLabel);
+  };
+
+  const placement = useAnchoredPopup({
+    open: isOpen,
+    triggerRef: inputRef,
+    rootRef: containerRef,
+    popupRef,
+    onClose: close,
+  });
+
+  useEffect(() => {
+    if (!isOpen || highlightedIndex < 0) return;
+    document.getElementById(`${listboxId}-opt-${highlightedIndex}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [highlightedIndex, isOpen, listboxId, placement]);
 
   const handleSelect = (option: T) => {
     const nextValue = getOptionValue(option);
@@ -195,10 +198,6 @@ export function SearchableCombobox<T>({
         e.preventDefault();
         handleSelect(filteredOptions[highlightedIndex]);
       }
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      setOpen(false);
-      setHighlightedIndex(-1);
-      setQuery(closedLabel);
     }
   };
 
@@ -270,10 +269,10 @@ export function SearchableCombobox<T>({
             tabIndex={-1}
             disabled={disabled}
             onClick={() => {
-              if (!disabled) {
-                setOpen(!isOpen);
-                inputRef.current?.focus();
-              }
+              if (disabled) return;
+              if (isOpen) close();
+              else setOpen(true);
+              inputRef.current?.focus();
             }}
             className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
           >
@@ -299,8 +298,18 @@ export function SearchableCombobox<T>({
         </div>
       </div>
 
-      {isOpen && (
-        <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 shadow-lg py-1">
+      {isOpen && placement && typeof document !== "undefined"
+        ? createPortal(
+        <div
+          ref={popupRef}
+          data-anchored-popup=""
+          style={anchoredPopupStyle(placement)}
+          className="print:hidden max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 shadow-lg py-1"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
           {isLoading && filteredOptions.length === 0 ? (
             <div className="py-4 text-center text-xs text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
               <ToothSpinner size={16} />
@@ -314,7 +323,7 @@ export function SearchableCombobox<T>({
               )}
             </div>
           ) : (
-            <ul id={listboxId} ref={listboxRef} role="listbox" aria-label={ariaLabel}>
+            <ul id={listboxId} role="listbox" aria-label={ariaLabel}>
               {filteredOptions.map((option, index) => {
                 const optionValue = getOptionValue(option);
                 const isSelected = optionValue === value;
@@ -323,6 +332,7 @@ export function SearchableCombobox<T>({
                 return (
                   <li
                     key={optionValue}
+                    id={`${listboxId}-opt-${index}`}
                     role="option"
                     aria-selected={isSelected}
                     onMouseDown={(e) => {
@@ -340,16 +350,20 @@ export function SearchableCombobox<T>({
                         : ""
                     }`}
                   >
-                    {renderOption
-                      ? renderOption(option, { selected: isSelected, highlighted: isHighlighted })
-                      : getOptionLabel(option)}
+                    <span dir={dir} className="block min-w-0">
+                      {renderOption
+                        ? renderOption(option, { selected: isSelected, highlighted: isHighlighted })
+                        : getOptionLabel(option)}
+                    </span>
                   </li>
                 );
               })}
             </ul>
           )}
-        </div>
-      )}
+        </div>,
+        document.body
+      )
+        : null}
     </div>
   );
 }

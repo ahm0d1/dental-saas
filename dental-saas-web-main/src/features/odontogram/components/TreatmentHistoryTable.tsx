@@ -13,7 +13,7 @@ import type {
   PatientTreatmentStatus,
   TreatmentToothStatus,
 } from "@/types";
-import { formatChartToothLabel, getChartToothNumber } from "../utils/toothNames";
+import { formatChartToothLabel } from "../utils/toothNames";
 
 const statusFilters = ["all", "in_progress", "planned", "done", "skipped"] as const;
 type StatusFilter = (typeof statusFilters)[number];
@@ -110,8 +110,8 @@ export function buildTreatmentHistoryRows(
     const aTime = latestActivityTime(a);
     const bTime = latestActivityTime(b);
     if (aTime !== bTime) return bTime - aTime;
-    const aTooth = a.wholeMouth ? "" : getChartToothNumber(a.toothNumber);
-    const bTooth = b.wholeMouth ? "" : getChartToothNumber(b.toothNumber);
+    const aTooth = a.wholeMouth ? "" : a.toothNumber;
+    const bTooth = b.wholeMouth ? "" : b.toothNumber;
     return aTooth.localeCompare(bTooth, undefined, { numeric: true });
   });
 }

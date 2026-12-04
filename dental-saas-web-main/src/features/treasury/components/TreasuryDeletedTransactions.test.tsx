@@ -67,7 +67,7 @@ describe("TreasuryDeletedTransactions", () => {
     const amounts = screen.getAllByTestId("deleted-amount");
     expect(amounts[0]).toHaveClass("line-through");
     expect(amounts[0]).toHaveTextContent(/500\.00/);
-    expect(screen.getByText("Deleted by Nada at 12:20")).toBeInTheDocument();
-    expect(screen.getByText("Deleted by Unknown at 13:00")).toBeInTheDocument();
+    expect(screen.getByText("Deleted by Nada at 12:20 PM")).toBeInTheDocument();
+    expect(screen.getByText("Deleted by Unknown at 01:00 PM")).toBeInTheDocument();
   });
 });

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ANCHORED_POPUP_Z_INDEX, anchoredPopupStyle, useAnchoredPopup } from "@/components/common/useAnchoredPopup";
 import { useQueryClient } from "@tanstack/react-query";
 import { ErrorState } from "@/components/common/ErrorState";
 import ToothSpinner from "@/components/common/ToothSpinner";
@@ -61,7 +62,18 @@ export const CheckInDoctorPicker: React.FC<CheckInDoctorPickerProps> = ({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [mounted, setMounted] = useState(false);
-  const [panelPos, setPanelPos] = useState({ top: 0, left: 0 });
+  const anchorRef = useRef<HTMLElement | null>(null);
+  anchorRef.current = anchorEl ?? null;
+  const popupRef = useRef<HTMLDivElement>(null);
+  const placement = useAnchoredPopup({
+    open: isOpen && Boolean(appointment),
+    triggerRef: anchorRef,
+    popupRef,
+    onClose,
+    width: 320,
+    closeOnTab: false,
+    swallowOutsideClick: true,
+  });
 
   const {
     data: availability = [],
@@ -87,40 +99,6 @@ export const CheckInDoctorPicker: React.FC<CheckInDoctorPickerProps> = ({
     }
     setSelectedDoctorId(resolveInitialDoctorSelection(sortedDoctors, appointment.doctor_id));
   }, [isOpen, appointment, sortedDoctors]);
-
-  useLayoutEffect(() => {
-    if (!isOpen || !mounted) {
-      return;
-    }
-
-    const updatePosition = () => {
-      const panelWidth = 320;
-      const margin = 8;
-      if (anchorEl) {
-        const rect = anchorEl.getBoundingClientRect();
-        const left = Math.min(
-          Math.max(margin, rect.left),
-          window.innerWidth - panelWidth - margin,
-        );
-        setPanelPos({ top: rect.bottom + margin, left });
-        return;
-      }
-
-      setPanelPos({
-        top: Math.max(margin, (window.innerHeight - 400) / 2),
-        left: Math.max(margin, (window.innerWidth - panelWidth) / 2),
-      });
-    };
-
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [isOpen, anchorEl, mounted]);
 
   if (!isOpen || !appointment || !mounted) {
     return null;
@@ -185,16 +163,30 @@ export const CheckInDoctorPicker: React.FC<CheckInDoctorPickerProps> = ({
   const panel = (
     <>
       <div
-        className="fixed inset-0 z-[100000] bg-transparent"
+        className="print:hidden fixed inset-0 bg-transparent"
+        style={{ zIndex: ANCHORED_POPUP_Z_INDEX - 1 }}
         aria-hidden
         onClick={onClose}
       />
       <div
+        ref={popupRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="fixed z-[100001] w-[min(20rem,calc(100vw-1rem))] max-h-[min(24rem,70vh)] flex flex-col rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900"
-        style={{ top: panelPos.top, left: panelPos.left }}
+        data-anchored-popup=""
+        className="print:hidden flex w-[min(20rem,calc(100vw-1rem))] max-h-[min(24rem,70vh)] flex-col rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900"
+        style={
+          placement
+            ? { ...anchoredPopupStyle(placement), maxHeight: "min(24rem, 70vh)" }
+            : {
+                position: "fixed",
+                zIndex: ANCHORED_POPUP_Z_INDEX,
+                top: "50%",
+                left: "50%",
+                width: 320,
+                transform: "translate(-50%, -50%)",
+              }
+        }
         onClick={(e) => e.stopPropagation()}
       >
         <div className="border-b border-gray-100 dark:border-gray-800 px-3 py-2.5">

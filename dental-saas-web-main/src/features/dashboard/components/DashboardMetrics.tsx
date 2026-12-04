@@ -126,26 +126,26 @@ export const DashboardMetrics: React.FC<DashboardMetricsProps> = ({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           href="/calendar"
-          icon={<CalenderIcon className="h-4 w-4 fill-current" />}
+          icon={<CalenderIcon className="h-6 w-6 fill-current" />}
           iconWrapClass="bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-400"
           label={t("dashboard.myPatientsToday", "My Patients Today")}
           value={<span className={valueClass}>{formatNumber(doctorAppointments.length)}</span>}
         />
         <MetricCard
-          icon={<CheckCircleIcon className="h-4 w-4 fill-current" />}
+          icon={<CheckCircleIcon className="h-6 w-6 fill-current" />}
           iconWrapClass="bg-success-50 text-success-600 dark:bg-success-950/40 dark:text-success-400"
           label={t("dashboard.completedToday", "Completed Today")}
           value={<span className={valueClass}>{formatNumber(completedToday)}</span>}
         />
         <MetricCard
-          icon={<GroupIcon className="h-4 w-4 fill-current" />}
+          icon={<GroupIcon className="h-6 w-6 fill-current" />}
           iconWrapClass="bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-950/40 dark:text-blue-light-300"
           label={t("dashboard.checkedInToday", "Checked In")}
           value={<span className={valueClass}>{formatNumber(checkedInToday)}</span>}
         />
         <MetricCard
           href="/calendar"
-          icon={<TimeIcon className="h-4 w-4 fill-current" />}
+          icon={<TimeIcon className="h-5 w-5 fill-current" />}
           iconWrapClass="bg-warning-50 text-warning-700 dark:bg-warning-950/40 dark:text-warning-300"
           label={t("dashboard.waitingToday", "Still Scheduled")}
           value={<span className={valueClass}>{formatNumber(waitingToday)}</span>}
@@ -221,7 +221,7 @@ export const DashboardMetrics: React.FC<DashboardMetricsProps> = ({
       ) : enableLowStockMetric && lowStockCount > 0 ? (
         <MetricCard
           href={lowStockHref}
-          icon={<BoxCubeIcon className="h-4 w-4 fill-current" />}
+          icon={<BoxCubeIcon className="h-6 w-6 fill-current" />}
           iconWrapClass="bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-400"
           label={t("dashboard.lowStockItems", "Low Stock Supplies")}
           value={

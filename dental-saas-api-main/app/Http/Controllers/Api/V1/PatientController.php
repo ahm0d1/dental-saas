@@ -53,6 +53,25 @@ class PatientController extends Controller implements HasMiddleware
     }
 
     /**
+     * Addresses already used in this clinic, most used first, for the address field suggestions.
+     */
+    public function addressSuggestions()
+    {
+        $this->authorize('viewAny', Patient::class);
+
+        $addresses = Patient::query()
+            ->whereNotNull('address')
+            ->where('address', '<>', '')
+            ->groupBy('address')
+            ->orderByRaw('COUNT(*) DESC')
+            ->orderBy('address')
+            ->limit(50)
+            ->pluck('address');
+
+        return $this->successResponse($addresses);
+    }
+
+    /**
      * Store a newly created resource in storage.
      */
     public function store(StorePatientRequest $request)

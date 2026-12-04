@@ -390,7 +390,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment })
             >
                 <section className={cardClass}>
                     <h2 className={`${cardTitleClass} mb-5`}>
-                        <DocsIcon className="size-6 text-brand-500" />
+                        <DocsIcon className="size-6 text-brand-500 dark:text-brand-400" />
                         {t("appointments.detailTitle", "Appointment Details")}
                     </h2>
 
@@ -438,6 +438,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment })
                             enableQuickAdd
                             quickAddInLabel
                             required
+                            autoSelectDefault={!appointment}
                             value={serviceId}
                             error={fieldErrors.service_id}
                             onChange={(id, service) => {
@@ -481,7 +482,7 @@ export const AppointmentForm: React.FC<AppointmentFormProps> = ({ appointment })
                 <div className="space-y-5">
                     <section className={cardClass}>
                         <h2 className={`${cardTitleClass} mb-3`}>
-                            <CalenderIcon className="size-6 fill-current text-brand-500" />
+                            <CalenderIcon className="size-6 fill-current text-brand-500 dark:text-brand-400" />
                             {t("appointments.selectDateCard", "Select Date")}
                         </h2>
                         <input

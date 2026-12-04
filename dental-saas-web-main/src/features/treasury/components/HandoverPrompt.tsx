@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { clinicDateAndTimeFromIso } from "@/features/waitlist/utils/clinicDateTime";
+import { clinicTimeLabel } from "@/features/waitlist/utils/clinicDateTime";
 import { useLocale } from "@/hooks";
 import { PendingHandover, TreasuryPerson } from "../types";
 
@@ -18,7 +18,7 @@ interface HandoverPromptProps {
 }
 
 export function HandoverPrompt({ pending, holder, canHandOver, currentUserId, timezone, onHandOver, onReceive }: HandoverPromptProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
   if (!pending) {
     if (!canHandOver) return null;
@@ -51,7 +51,7 @@ export function HandoverPrompt({ pending, holder, canHandOver, currentUserId, ti
     );
   }
 
-  const time = clinicDateAndTimeFromIso(pending.handed_at, timezone)?.time ?? "";
+  const time = clinicTimeLabel(pending.handed_at, timezone, locale === "ar");
 
   return (
     <section

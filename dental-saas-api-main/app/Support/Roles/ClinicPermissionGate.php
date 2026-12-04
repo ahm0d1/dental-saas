@@ -34,7 +34,11 @@ class ClinicPermissionGate
     }
 
     /**
-     * True, false, or null when this clinic has not changed the baseline.
+     * True, false, or null when this clinic has not changed the baseline for any of the user's roles.
+     *
+     * A user can hold several roles. A role the owner revoked must not grant through the
+     * caller's role check, which looks at all roles at once. So once one role is revoked,
+     * the answer is null only when an unchanged role grants the permission by baseline.
      */
     public function override(User $user, string $permission): ?bool
     {
@@ -47,7 +51,9 @@ class ClinicPermissionGate
         $baseline = ClinicPermissionCatalog::baseline();
         $rows = $this->rows($tenantId);
         $explicitGrant = false;
+        $explicitRevoke = false;
         $deferredToRole = false;
+        $deferredGrants = false;
 
         foreach ($user->currentClinicRoleNames() as $role) {
             if ($role === 'owner') {
@@ -58,16 +64,20 @@ class ClinicPermissionGate
                 continue;
             }
 
+            $default = (bool) ($baseline[$role][$permission] ?? false);
             $saved = $rows[$role][$permission] ?? null;
 
-            if ($saved === null || (bool) $saved === (bool) $baseline[$role][$permission]) {
+            if ($saved === null || (bool) $saved === $default) {
                 $deferredToRole = true;
+                $deferredGrants = $deferredGrants || $default;
 
                 continue;
             }
 
             if ((bool) $saved) {
                 $explicitGrant = true;
+            } else {
+                $explicitRevoke = true;
             }
         }
 
@@ -75,7 +85,7 @@ class ClinicPermissionGate
             return true;
         }
 
-        if ($deferredToRole) {
+        if ($deferredToRole && (! $explicitRevoke || $deferredGrants)) {
             return null;
         }
 

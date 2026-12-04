@@ -9,6 +9,7 @@ import { ConfirmDialog, ErrorBlock, Field, formatWhen, LoadingBlock, Panel } fro
 import { WhatsappAccountState, WhatsappClinicRow, WhatsappMessageRow } from "@/features/platform-admin/whatsapp";
 import { useLocale, useToast } from "@/hooks";
 import { whatsappBlockedLabel, whatsappReasonLabel, whatsappStatusLabel } from "@/features/clinic/whatsapp/labels";
+import Checkbox from "@/components/form/input/Checkbox";
 
 export default function WhatsappClinicPage() {
   const params = useParams<{ tenantId: string }>();
@@ -102,15 +103,15 @@ export default function WhatsappClinicPage() {
         </div>
         <p className="mt-3 text-sm text-gray-500">{t("platformAdmin.status", "Status")}: {t(`clinicWhatsapp.statuses.${clinic.connection_status}`, clinic.connection_status)} · <span dir="ltr">{clinic.phone_masked ?? t("platformAdmin.notConnected", "Not connected")}</span></p>
         {clinic.sending_blocked_by ? (
-          <p className="mt-2 text-sm text-warning-700">
+          <p className="mt-2 text-sm text-warning-700 dark:text-warning-400">
             {t("clinicWhatsapp.notSending", "Messages are not being sent")}: {whatsappBlockedLabel(t, clinic.sending_blocked_by)}
           </p>
         ) : null}
-        {clinic.last_error ? <p className="mt-2 text-sm text-error-600">{clinic.last_error}</p> : null}
+        {clinic.last_error ? <p className="mt-2 text-sm text-error-600 dark:text-error-400">{clinic.last_error}</p> : null}
         <div className="mt-3 flex flex-wrap gap-4 text-sm">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={clinic.enabled} onChange={(event) => setClinic({ ...clinic, enabled: event.target.checked })} />{t("platformAdmin.whatsappGlobal", "Enabled")}</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={clinic.confirmation_enabled} onChange={(event) => setClinic({ ...clinic, confirmation_enabled: event.target.checked })} />{t("platformAdmin.whatsappConfirmationSwitch", "Confirmations")}</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={clinic.reminder_enabled} onChange={(event) => setClinic({ ...clinic, reminder_enabled: event.target.checked })} />{t("platformAdmin.whatsappReminderSwitch", "Reminders")}</label>
+          <label className="flex items-center gap-2"><Checkbox checked={clinic.enabled} onChange={(enabled) => setClinic({ ...clinic, enabled })} />{t("platformAdmin.whatsappGlobal", "Enabled")}</label>
+          <label className="flex items-center gap-2"><Checkbox checked={clinic.confirmation_enabled} onChange={(confirmation_enabled) => setClinic({ ...clinic, confirmation_enabled })} />{t("platformAdmin.whatsappConfirmationSwitch", "Confirmations")}</label>
+          <label className="flex items-center gap-2"><Checkbox checked={clinic.reminder_enabled} onChange={(reminder_enabled) => setClinic({ ...clinic, reminder_enabled })} />{t("platformAdmin.whatsappReminderSwitch", "Reminders")}</label>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button size="sm" disabled={busy} onClick={() => void run(() => platformApi.updateWhatsappClinic(clinic.tenant_id, {

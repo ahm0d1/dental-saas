@@ -6,6 +6,7 @@ import Pagination from "@/components/tables/Pagination";
 import { EmptyState } from "./EmptyState";
 import { TableSkeleton } from "./LoadingSkeleton";
 import { useLocale } from "@/context/LocaleContext";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 export interface Column<T> {
   header: string;
@@ -191,18 +192,16 @@ export function DataTable<T>({
               {onPerPageChange && (
                 <div className="flex items-center gap-1.5">
                   <span>{t("common.perPage", "Per page")}:</span>
-                  <select
-                    value={meta.per_page}
-                    onChange={(e) => onPerPageChange(Number(e.target.value))}
+                  <SelectMenu
+                    value={String(meta.per_page)}
+                    onChange={(next) => onPerPageChange(Number(next))}
                     aria-label={t("common.perPage", "Per page")}
-                    className="h-8 rounded-lg border border-gray-200 bg-surface px-2 text-xs text-gray-700 focus:border-brand-400 focus:outline-hidden dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
-                  >
-                    <option value={10}>10</option>
-                    <option value={15}>15</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                  </select>
+                    className="h-8 w-auto px-2 text-xs"
+                    options={[10, 15, 25, 50, 100].map((count) => ({
+                      value: String(count),
+                      label: String(count),
+                    }))}
+                  />
                 </div>
               )}
             </div>

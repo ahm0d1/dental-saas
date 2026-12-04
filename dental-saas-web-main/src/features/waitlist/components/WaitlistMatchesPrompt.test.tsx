@@ -112,7 +112,7 @@ describe("WaitlistMatchesPrompt", () => {
     renderPrompt();
     act(() => showWaitlistMatchesForSlot(slot));
 
-    await user.click(await screen.findByRole("button", { name: "Book at 10:30" }));
+    await user.click(await screen.findByRole("button", { name: "Book at 10:30 AM" }));
     expect(book).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Confirm booking" }));
 

@@ -126,7 +126,7 @@ export default function ClinicsPage() {
             <Field placeholder={t("platformAdmin.subdomain", "Clinic ID")} value={subdomain} onChange={(event) => setSubdomain(event.target.value.toLowerCase())} required aria-label={t("platformAdmin.subdomain", "Clinic ID")} />
           </FormField>
           <FormField label={t("platformAdmin.locale", "Locale")} error={createErrors.locale}>
-            <Select value={clinicLocale} onChange={(event) => setClinicLocale(event.target.value)} aria-label={t("platformAdmin.locale", "Locale")}>
+            <Select value={clinicLocale} onChange={setClinicLocale} aria-label={t("platformAdmin.locale", "Locale")}>
               <option value="ar">{t("platformAdmin.localeAr", "Arabic")}</option>
               <option value="en">{t("platformAdmin.localeEn", "English")}</option>
             </Select>
@@ -136,12 +136,12 @@ export default function ClinicsPage() {
       </Modal>
       <Filters>
         <Field placeholder={t("platformAdmin.searchClinic", "Search name or subdomain")} value={search} onChange={(event) => { setPage(1); setSearch(event.target.value); }} />
-        <Select value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }} aria-label={t("platformAdmin.columnStatus", "Status")}>
+        <Select value={status} onChange={(next) => { setPage(1); setStatus(next); }} aria-label={t("platformAdmin.columnStatus", "Status")}>
           <option value="">{t("platformAdmin.allStatuses", "All statuses")}</option>
           <option value="active">{getEnumLabel("tenantStatus", "active", locale)}</option>
           <option value="inactive">{getEnumLabel("tenantStatus", "inactive", locale)}</option>
         </Select>
-        <Select value={issue} onChange={(event) => { setPage(1); setIssue(event.target.value); }} aria-label={t("platformAdmin.allClinics", "All clinics")}>
+        <Select value={issue} onChange={(next) => { setPage(1); setIssue(next); }} aria-label={t("platformAdmin.allClinics", "All clinics")}>
           <option value="">{t("platformAdmin.allClinics", "All clinics")}</option>
           {issueFilters.map((key) => (
             <option key={key} value={key}>{t(`platformAdmin.issue.${key}`, key)}</option>
@@ -180,7 +180,7 @@ export default function ClinicsPage() {
                   return (
                     <tr key={clinic.id} className={`dental-table-row ${index % 2 === 1 ? "dental-table-row-alt" : ""}`}>
                       <td className="dental-table-td">
-                        <Link href={`/admin/clinics/${clinic.id}`} className="font-medium text-brand-600">{clinic.name}</Link>
+                        <Link href={`/admin/clinics/${clinic.id}`} className="font-medium text-brand-600 dark:text-brand-400">{clinic.name}</Link>
                         <p className="text-xs text-gray-500">{clinic.subdomain}</p>
                       </td>
                       <td className="dental-table-td"><StatusBadge value={clinic.status} /></td>

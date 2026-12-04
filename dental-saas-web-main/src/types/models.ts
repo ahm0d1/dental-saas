@@ -219,6 +219,8 @@ export interface TreatmentTemplate {
     default_price: number;
     estimated_duration_minutes: number;
     is_active: boolean;
+    /** The clinic's default visit service, pre-selected when booking a new appointment. */
+    is_booking_default?: boolean;
     created_at?: string | null;
     updated_at?: string | null;
 }

@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api";
 import { ExpenseCategory, NEW_ENTRY_PAYMENT_METHODS, PaymentMethod } from "@/types";
 import { expenseApi } from "../api/expenseApi";
 import { EXPENSE_CATEGORY_OPTIONS } from "../expenseCategories";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 interface ExpenseFormModalProps {
   isOpen: boolean;
@@ -27,14 +28,13 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   const { toast } = useToast();
   const { getOptions } = useEnumLabels();
   const methodOptions = getOptions("paymentMethod", NEW_ENTRY_PAYMENT_METHODS);
-  const confirmCashOut = useCashOutCheck(isOpen);
+  const { check: confirmCashOut, dialog: cashOutDialog } = useCashOutCheck(isOpen);
 
   const [category, setCategory] = useState<ExpenseCategory>("electricity");
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState<number | "">("");
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [notes, setNotes] = useState("");
-  const amountRef = useRef<HTMLInputElement>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -61,23 +61,6 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     onClose();
   };
 
-  useEffect(() => {
-    const input = amountRef.current;
-    if (!input) return;
-
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const step = event.deltaY < 0 ? 1 : -1;
-      setAmount((current) => {
-        const base = current === "" ? 0 : Math.trunc(Number(current));
-        return Math.max(1, base + step);
-      });
-    };
-
-    input.addEventListener("wheel", onWheel, { passive: false });
-    return () => input.removeEventListener("wheel", onWheel);
-  }, [isOpen]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -91,7 +74,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       }));
       return;
     }
-    if (method === "cash" && !confirmCashOut(String(amount))) return;
+    if (method === "cash" && !(await confirmCashOut(String(amount)))) return;
 
     setIsSubmitting(true);
 
@@ -147,18 +130,16 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           error={fieldErrors.category?.[0]}
           required
         >
-          <select
+          <SelectMenu
+            aria-label={t("expenses.category", "Expense Category")}
             value={category}
-            onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
+            onChange={(next) => setCategory(next as ExpenseCategory)}
             disabled={isSubmitting}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs bg-white text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-brand-500 dark:bg-gray-800 dark:border-gray-700 dark:text-white"
-          >
-            {EXPENSE_CATEGORY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.icon} {t(`expenses.categories.${option.value}`, option.value)}
-              </option>
-            ))}
-          </select>
+            options={EXPENSE_CATEGORY_OPTIONS.map((option) => ({
+              value: option.value,
+              label: `${option.icon} ${t(`expenses.categories.${option.value}`, option.value)}`,
+            }))}
+          />
         </FormField>
 
         {/* Expense Title */}
@@ -182,7 +163,6 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           required
         >
           <input
-            ref={amountRef}
             type="number"
             inputMode="numeric"
             step={1}
@@ -208,19 +188,13 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           error={fieldErrors.method?.[0]}
           required
         >
-          <select
+          <SelectMenu
             aria-label={t("payments.method", "Payment Method")}
             value={method}
-            onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+            onChange={(next) => setMethod(next as PaymentMethod)}
             disabled={isSubmitting}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs bg-white text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-brand-500 dark:bg-gray-800 dark:border-gray-700 dark:text-white"
-          >
-            {methodOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            options={methodOptions.map((option) => ({ value: option.value, label: option.label }))}
+          />
         </FormField>
 
         {/* Notes */}
@@ -262,6 +236,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           </button>
         </div>
       </form>
+      {cashOutDialog}
     </Modal>
   );
 };

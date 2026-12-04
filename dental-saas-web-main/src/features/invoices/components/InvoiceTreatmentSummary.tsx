@@ -3,6 +3,7 @@
 import React from "react";
 import { Invoice, PatientTreatment } from "@/types";
 import { useLocale } from "@/hooks";
+import { formatChartToothLabel } from "@/features/odontogram/utils/toothNames";
 
 function treatmentFromInvoice(invoice: Invoice): PatientTreatment | null {
   const item = invoice.items?.find((entry) => entry.patient_treatment || entry.patient_treatment_id);
@@ -42,7 +43,7 @@ export const InvoiceTreatmentSummary: React.FC<{ invoice: Invoice }> = ({ invoic
               {t("invoices.teethLabel", "Teeth")}
             </dt>
             <dd className="mt-0.5 font-medium text-gray-800 dark:text-gray-100">
-              {teeth.map((n) => `#${n}`).join(", ")}
+              {teeth.map((n) => formatChartToothLabel(n)).join(", ")}
             </dd>
           </div>
         )}

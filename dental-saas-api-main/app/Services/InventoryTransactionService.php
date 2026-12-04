@@ -37,6 +37,13 @@ class InventoryTransactionService
                 $lockedItem->forceFill(['current_quantity' => $newQuantity])->save();
             } else {
                 $newQuantity = bcadd($currentQuantity, $quantity, 2);
+
+                if (bccomp($newQuantity, InventoryItem::MAX_QUANTITY, 2) === 1) {
+                    throw ValidationException::withMessages([
+                        'quantity' => __('inventory.quantity_over_limit', ['max' => InventoryItem::MAX_QUANTITY]),
+                    ]);
+                }
+
                 $lockedItem->forceFill(['current_quantity' => $newQuantity])->save();
             }
 

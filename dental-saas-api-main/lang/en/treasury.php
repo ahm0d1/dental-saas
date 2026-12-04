@@ -10,6 +10,7 @@ return [
     'day_not_closed' => 'Close the day before recording the cash count.',
     'already_counted' => 'The cash count of this day is already recorded.',
     'not_last_closed' => 'Only the last closed day can be reopened.',
+    'reopened_day_open' => 'The day :date was reopened and is not closed yet. Close it before closing later days.',
     'notes_required_for_difference' => 'A note is required when the counted cash differs from the expected cash.',
     'handover_pending' => 'A hand-over is waiting to be received. The next person must receive it first.',
     'handover_received' => 'This hand-over was already received.',

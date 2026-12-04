@@ -8,8 +8,19 @@ use Illuminate\Support\Str;
 
 return new class extends Migration
 {
+    /**
+     * This migration deletes every patient treatment, in every clinic, with the invoice lines that
+     * point at them, and leaves the invoice totals as they were. That was safe when it first ran on
+     * production (no real treatments yet; recorded as batch 2). It must never run on a database that
+     * already holds treatments, such as a restored old backup or a staging copy, so it refuses.
+     */
     public function up(): void
     {
+        $this->refuseWhenRowsExist('up', [
+            'patient_treatments' => ['patient_treatments', null],
+            'treatment invoice lines' => ['invoice_items', 'patient_treatment_id'],
+        ]);
+
         $this->wipePatientTreatmentData();
         $this->detachAppointmentAndInvoiceVisitLinks();
         $this->replaceTemplateVisitStructure();
@@ -18,8 +29,18 @@ return new class extends Migration
         $this->createPlansTeethSessions();
     }
 
+    /**
+     * Drops the plan, tooth and session tables with whatever they hold, and cannot bring old data
+     * back, so it refuses while any of them has rows.
+     */
     public function down(): void
     {
+        $this->refuseWhenRowsExist('down', [
+            'treatment_plans' => ['treatment_plans', null],
+            'patient_treatment_teeth' => ['patient_treatment_teeth', null],
+            'treatment_sessions' => ['treatment_sessions', null],
+        ]);
+
         Schema::dropIfExists('patient_treatment_components');
         Schema::dropIfExists('treatment_session_steps');
         Schema::dropIfExists('treatment_sessions');
@@ -160,6 +181,37 @@ return new class extends Migration
                 $table->foreignUuid('patient_treatment_visit_id')->nullable()->constrained('patient_treatment_visits')->nullOnDelete();
             }
         });
+    }
+
+    /**
+     * @param  array<string, array{0: string, 1: string|null}>  $checks  label => [table, column that must be non-null, or null for any row]
+     */
+    private function refuseWhenRowsExist(string $direction, array $checks): void
+    {
+        $found = [];
+
+        foreach ($checks as $label => [$table, $column]) {
+            if (! Schema::hasTable($table) || ($column !== null && ! Schema::hasColumn($table, $column))) {
+                continue;
+            }
+
+            $query = DB::table($table);
+            if ($column !== null) {
+                $query->whereNotNull($column);
+            }
+
+            $count = $query->count();
+            if ($count > 0) {
+                $found[] = "{$label}: {$count}";
+            }
+        }
+
+        if ($found !== []) {
+            throw new RuntimeException(
+                'rebuild_treatment_tracking_schema '.$direction.'() refused: it would destroy existing data ('
+                .implode(', ', $found).'). Back up the database and handle these rows by hand first.'
+            );
+        }
     }
 
     private function wipePatientTreatmentData(): void

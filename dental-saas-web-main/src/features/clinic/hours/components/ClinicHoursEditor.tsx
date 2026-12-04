@@ -11,6 +11,8 @@ import { createDefaultClinicWorkingHours } from "../defaults";
 import { clinicHoursApi } from "../api/clinicHoursApi";
 import type { ClinicWorkingHoursSchedule } from "../types";
 import { useClinicHours } from "../useClinicHours";
+import Checkbox from "@/components/form/input/Checkbox";
+import { TimeSelect } from "@/components/form/TimeSelect";
 
 export const ClinicHoursEditor: React.FC = () => {
   const { t } = useLocale();
@@ -115,11 +117,9 @@ export const ClinicHoursEditor: React.FC = () => {
                   </td>
                   <td className="px-4 py-3">
                     <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={row.is_open}
-                        onChange={(e) => updateDay(day, { is_open: e.target.checked })}
-                        className="size-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+                        onChange={(is_open) => updateDay(day, { is_open })}
                       />
                       {row.is_open
                         ? t("clinicHours.openYes", "Open")
@@ -127,11 +127,11 @@ export const ClinicHoursEditor: React.FC = () => {
                     </label>
                   </td>
                   <td className="px-4 py-3">
-                    <input
-                      type="time"
+                    <TimeSelect
                       disabled={!row.is_open}
                       value={row.open}
-                      onChange={(e) => updateDay(day, { open: e.target.value })}
+                      onChange={(open) => updateDay(day, { open })}
+                      aria-label={`${dayLabel} ${t("clinicHours.from", "From")}`}
                       className={inputClass}
                     />
                     {fieldErrors[`${day}.close`]?.[0] && (
@@ -139,11 +139,11 @@ export const ClinicHoursEditor: React.FC = () => {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <input
-                      type="time"
+                    <TimeSelect
                       disabled={!row.is_open}
                       value={row.close}
-                      onChange={(e) => updateDay(day, { close: e.target.value })}
+                      onChange={(close) => updateDay(day, { close })}
+                      aria-label={`${dayLabel} ${t("clinicHours.to", "To")}`}
                       className={inputClass}
                     />
                   </td>

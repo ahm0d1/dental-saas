@@ -8,6 +8,8 @@ import { SearchIcon } from "@/icons";
 import { doctorsApi } from "@/features/doctors/api/doctorsApi";
 import { queryKeys } from "@/lib/query/queryKeys";
 import { WaitlistListStatus, WaitlistSort } from "../types";
+import { DateInput } from "@/components/form/DateInput";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 interface WaitlistFiltersProps {
   status: WaitlistListStatus;
@@ -70,52 +72,41 @@ export function WaitlistFilters({
 
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[10rem_12rem_10rem_11rem_minmax(0,1fr)]">
-      <select
-        className={selectClass}
+      <SelectMenu
         aria-label={t("common.status", "Status")}
         value={status}
-        onChange={(event) => onStatusChange(event.target.value as WaitlistListStatus)}
-      >
-        {STATUSES.map((value) => (
-          <option key={value} value={value}>
-            {statusLabel[value]}
-          </option>
-        ))}
-      </select>
+        onChange={(next) => onStatusChange(next as WaitlistListStatus)}
+        options={STATUSES.map((value) => ({ value, label: statusLabel[value] }))}
+      />
 
-      <select
-        className={selectClass}
+      <SelectMenu
         aria-label={t("waitlist.preferredDoctor", "Preferred doctor")}
         value={doctorId}
-        onChange={(event) => onDoctorChange(event.target.value)}
-      >
-        <option value="">{t("waitlist.allDoctors", "All doctors")}</option>
-        {(doctorsQuery.data ?? []).map((doctor) => (
-          <option key={doctor.id} value={doctor.id}>
-            {doctor.name}
-          </option>
-        ))}
-      </select>
+        onChange={onDoctorChange}
+        options={[
+          { value: "", label: t("waitlist.allDoctors", "All doctors") },
+          ...(doctorsQuery.data ?? []).map((doctor) => ({ value: doctor.id, label: doctor.name })),
+        ]}
+      />
 
-      <input
-        type="date"
+      <DateInput
         dir="ltr"
         className={selectClass}
         aria-label={t("waitlist.filterDate", "Waiting on")}
         title={t("waitlist.filterDate", "Waiting on")}
         value={date}
-        onChange={(event) => onDateChange(event.target.value)}
+        onChange={onDateChange}
       />
 
-      <select
-        className={selectClass}
+      <SelectMenu
         aria-label={t("waitlist.sort", "Sort")}
         value={sort}
-        onChange={(event) => onSortChange(event.target.value as WaitlistSort)}
-      >
-        <option value="oldest">{t("waitlist.sortOldest", "Waiting longest")}</option>
-        <option value="date_from">{t("waitlist.sortSoonest", "Soonest date")}</option>
-      </select>
+        onChange={(next) => onSortChange(next as WaitlistSort)}
+        options={[
+          { value: "oldest", label: t("waitlist.sortOldest", "Waiting longest") },
+          { value: "date_from", label: t("waitlist.sortSoonest", "Soonest date") },
+        ]}
+      />
 
       <TableSearch
         value={searchInput}

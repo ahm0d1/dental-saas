@@ -12,6 +12,7 @@ import { WaitlistTable } from "@/features/waitlist/components/WaitlistTable";
 import { useWaitlistEntries } from "@/features/waitlist/hooks/useWaitlistEntries";
 import { useRemoveWaitlistEntry } from "@/features/waitlist/hooks/useWaitlistMutations";
 import { WaitlistEntry, WaitlistListStatus, WaitlistSort } from "@/features/waitlist/types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const LIST_STATUSES: readonly string[] = ["waiting", "expired", "booked", "removed", "all"];
 
@@ -21,6 +22,7 @@ function isWaitlistStatus(value: string): value is WaitlistListStatus {
 
 function WaitlistPageContent() {
   const { t } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const canView = useCan("waitlist:view");
   const canManage = useCan("waitlist:manage");
@@ -71,7 +73,7 @@ function WaitlistPageContent() {
       "{name}",
       entry.patient.full_name
     );
-    if (!window.confirm(message)) return;
+    if (!(await confirm({ title: message, confirmLabel: t("common.remove", "Remove") }))) return;
 
     try {
       await removeEntry.mutateAsync(entry.id);
@@ -102,6 +104,7 @@ function WaitlistPageContent() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">

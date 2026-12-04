@@ -86,7 +86,7 @@ export function PublicManage() {
     <main className="mx-auto w-full max-w-[1400px] min-w-0 space-y-4 p-3 sm:p-6" dir={lang === "ar" ? "rtl" : "ltr"}>
       <h1 className="text-2xl font-semibold">{view.doctor_name}</h1>
       <p>
-        {new Date(view.start_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { timeZone: view.timezone })}
+        {new Date(view.start_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { timeZone: view.timezone, hour12: true })}
       </p>
       <p className="text-sm text-gray-500">{view.status}</p>
       {view.phone ? <p className="text-sm">{view.phone}</p> : null}

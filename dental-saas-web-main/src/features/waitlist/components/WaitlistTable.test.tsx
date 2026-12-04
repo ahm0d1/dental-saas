@@ -72,7 +72,7 @@ describe("WaitlistTable", () => {
     expect(screen.getByText("Nada Hassan")).toBeInTheDocument();
     expect(screen.getByText("Dates")).toBeInTheDocument();
     expect(screen.getByText("From Nov 2, 2026")).toBeInTheDocument();
-    expect(screen.getByText("10:00–15:00")).toBeInTheDocument();
+    expect(screen.getByText("10:00 AM–03:00 PM")).toBeInTheDocument();
     expect(screen.getByText("Checkup")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();

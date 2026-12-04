@@ -12,6 +12,7 @@ import { useCan, useLocale, useTableFilters, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
 import { Lab, LabWork, PaginationMeta } from "@/types";
 import { PlusIcon } from "@/icons";
+import { SelectMenu } from "@/components/form/SelectMenu";
 import { labsApi } from "@/features/lab-works/api/labsApi";
 import { labWorksApi } from "@/features/lab-works/api/labWorksApi";
 import { LabWorkFormModal } from "@/features/lab-works/components/LabWorkFormModal";
@@ -304,17 +305,16 @@ export function LabWorksPageContent({
       ) : (
       <>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <select
-          className={inputClass}
-          value={filters.lab_id}
+        <SelectMenu
           aria-label={t("labWorks.lab", "Lab")}
-          onChange={(event) => setFilters({ lab_id: event.target.value })}
-        >
-          <option value="">{t("labWorks.allLabs", "All labs")}</option>
-          {labs.map((lab) => (
-            <option key={lab.id} value={lab.id}>{lab.name}</option>
-          ))}
-        </select>
+          value={filters.lab_id}
+          onChange={(next) => setFilters({ lab_id: next })}
+          className="h-9 text-xs"
+          options={[
+            { value: "", label: t("labWorks.allLabs", "All labs") },
+            ...labs.map((lab) => ({ value: lab.id, label: lab.name })),
+          ]}
+        />
         {!patientId && (
           <input
             className={inputClass}

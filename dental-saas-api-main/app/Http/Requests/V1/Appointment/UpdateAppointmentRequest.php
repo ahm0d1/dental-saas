@@ -47,8 +47,10 @@ class UpdateAppointmentRequest extends FormRequest
             'patient_treatment_ids' => ['sometimes', 'array'],
             'patient_treatment_ids.*' => [
                 'uuid',
+                // Same clinic and the patient the appointment will have after the edit.
                 Rule::exists('patient_treatments', 'id')->where(function ($query) {
-                    $query->where('tenant_id', $this->user()->tenant_id);
+                    $query->where('tenant_id', $this->user()->tenant_id)
+                        ->where('patient_id', (string) $this->input('patient_id', $this->route('appointment')?->patient_id));
                 }),
             ],
             'scheduled_at' => ['sometimes', 'date'],

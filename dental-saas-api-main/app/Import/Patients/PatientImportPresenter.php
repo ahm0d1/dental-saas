@@ -175,6 +175,11 @@ final class PatientImportPresenter
     private function warnings(ParsedSheet $sheet): array
     {
         $warnings = [];
+        $shared = $this->sharedPhoneCount($sheet);
+
+        if ($shared > 0) {
+            $warnings[] = __('patient_import.phone_shared', ['count' => $shared]);
+        }
 
         foreach ($sheet->warnings as $warning) {
             if (str_starts_with($warning, 'ignored_columns:')) {
@@ -258,6 +263,23 @@ final class PatientImportPresenter
         return $rows;
     }
 
+    private function sharedPhoneCount(ParsedSheet $sheet): int
+    {
+        $count = 0;
+
+        foreach ($sheet->importable() as $row) {
+            foreach ($row->issues as $issue) {
+                if (in_array($issue->code, ['phone_shared_in_file', 'phone_shared_existing'], true)) {
+                    $count++;
+
+                    break;
+                }
+            }
+        }
+
+        return $count;
+    }
+
     private function errorCount(ParsedSheet $sheet): int
     {
         $count = 0;
@@ -285,7 +307,7 @@ final class PatientImportPresenter
                 'column' => $issue->column,
                 'code' => $issue->code,
                 'warning' => $issue->warning,
-                'message' => $this->rowMessage($issue->code, ['row' => $issue->row]),
+                'message' => $this->rowMessage($issue->code, [...$issue->params, 'row' => $issue->row]),
                 'fix' => $this->fixMessage($issue->code),
             ];
         }

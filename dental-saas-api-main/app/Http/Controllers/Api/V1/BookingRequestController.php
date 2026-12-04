@@ -29,15 +29,17 @@ class BookingRequestController extends Controller
     {
         $this->authorize('viewAny', Appointment::class);
 
-        $limits = app(PhoneDayBookingLimit::class);
         $pending = Appointment::query()
             ->with(['patient', 'doctor'])
             ->where('status', AppointmentStatus::PENDING_CONFIRMATION)
             ->orderBy('pending_expires_at')
-            ->get()
-            ->each(function (Appointment $appointment) use ($limits): void {
-                $appointment->setAttribute('phone_requests_today', $limits->requestsOnDay($appointment));
-            });
+            ->get();
+
+        // One query for every request, not one per request.
+        $requestsOnDay = app(PhoneDayBookingLimit::class)->requestsOnDayFor($pending);
+        $pending->each(function (Appointment $appointment) use ($requestsOnDay): void {
+            $appointment->setAttribute('phone_requests_today', $requestsOnDay[$appointment->id] ?? 0);
+        });
 
         $reschedules = RescheduleRequest::query()
             ->with(['appointment.patient', 'appointment.doctor'])

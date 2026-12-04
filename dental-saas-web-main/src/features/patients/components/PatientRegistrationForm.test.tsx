@@ -18,6 +18,7 @@ vi.mock("../api/patientsApi", () => ({
     createPatient: (...args: unknown[]) => mockCreate(...args),
     updatePatient: vi.fn(),
     getPatients: vi.fn().mockResolvedValue({ items: [] }),
+    getAddressSuggestions: vi.fn().mockResolvedValue([]),
   },
 }));
 

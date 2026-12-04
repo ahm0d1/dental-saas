@@ -38,3 +38,10 @@ export function getWeekDates(anchor: Date): Date[] {
 export function monthGridLeadingDayCount(firstOfMonth: Date): number {
   return weekDayColumnIndex(firstOfMonth);
 }
+
+/** "14:30" -> "02:30 PM" / "02:30 م" (display only; the value stays HH:mm). */
+export function formatTimeAmPm(time: string, isArabic: boolean): string {
+  const [h, m] = time.split(":").map((p) => Number.parseInt(p, 10));
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(hour12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${h < 12 ? (isArabic ? "ص" : "AM") : (isArabic ? "م" : "PM")}`;
+}

@@ -19,6 +19,8 @@ import { RoleGate } from "@/components/auth/RoleGate";
 import { InvoiceDetailModal } from "@/features/invoices/components/InvoiceDetailModal";
 import { CalenderIcon, PencilIcon, TrashBinIcon, UserIcon, TimeIcon, TaskIcon } from "@/icons";
 import { AppointmentVisitPayment } from "./AppointmentVisitPayment";
+import { canEditAppointment } from "../utils/canEditAppointment";
+import { formatChartToothLabel } from "@/features/odontogram/utils/toothNames";
 
 interface AppointmentDetailModalProps {
   isOpen: boolean;
@@ -209,7 +211,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
                     <button
                       type="button"
                       disabled={resendingId === message.id}
-                      className="font-semibold text-brand-600 disabled:opacity-50"
+                      className="font-semibold text-brand-600 disabled:opacity-50 dark:text-brand-400"
                       onClick={() => void resendWhatsapp(message.id)}
                     >
                       {t("appointments.whatsappResend", "Resend")}
@@ -242,7 +244,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
                 </button>
               )}
 
-              {onEdit && (
+              {onEdit && canEditAppointment(appointment) && (
                 <button
                   onClick={() => {
                     onClose();
@@ -262,7 +264,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800">
               <div className="flex items-center gap-2 text-gray-500 mb-1">
-                <CalenderIcon className="w-6 h-6 fill-current text-brand-500" />
+                <CalenderIcon className="w-6 h-6 fill-current text-brand-500 dark:text-brand-400" />
                 <span className="text-xs font-medium uppercase">
                   {t("appointments.scheduledAt", "Scheduled Date & Time")}
                 </span>
@@ -274,7 +276,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
 
             <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800">
               <div className="flex items-center gap-2 text-gray-500 mb-1">
-                <TimeIcon className="w-5 h-5 fill-current text-brand-500" />
+                <TimeIcon className="w-5 h-5 fill-current text-brand-500 dark:text-brand-400" />
                 <span className="text-xs font-medium uppercase">
                   {t("appointments.duration", "Duration")}
                 </span>
@@ -286,7 +288,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
 
             <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 sm:col-span-2 lg:col-span-1">
               <div className="flex items-center gap-2 text-gray-500 mb-1">
-                <TaskIcon className="w-6 h-6 fill-current text-brand-500" />
+                <TaskIcon className="w-6 h-6 fill-current text-brand-500 dark:text-brand-400" />
                 <span className="text-xs font-medium uppercase">
                   {t("appointments.visitService", "Service")}
                 </span>
@@ -309,7 +311,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
           {/* Doctor Info */}
           <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800">
             <div className="flex items-center gap-2 text-gray-500 mb-1">
-              <UserIcon className="w-5 h-5 fill-current text-brand-500" />
+              <UserIcon className="w-5 h-5 fill-current text-brand-500 dark:text-brand-400" />
               <span className="text-xs font-medium uppercase">
                 {t("appointments.assignedDoctor", "Assigned Doctor")}
               </span>
@@ -331,7 +333,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
                     ? pickLocalizedTreatmentName(template, locale)
                     : t("appointments.linkedTreatment", "Patient treatment");
                   const teeth = (treatment.tooth_numbers || [])
-                    .map((n) => `#${n}`)
+                    .map((n) => formatChartToothLabel(n))
                     .join(", ");
                   const status = treatment.clinical_status || treatment.status;
 
@@ -358,7 +360,7 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
           {appointment.notes && (
             <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800">
               <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-1 flex items-center gap-1.5">
-                <TaskIcon className="w-6 h-6 fill-current text-brand-500" />
+                <TaskIcon className="w-6 h-6 fill-current text-brand-500 dark:text-brand-400" />
                 <span>{t("appointments.notes", "Appointment Notes")}</span>
               </h4>
               <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line">

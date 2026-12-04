@@ -20,6 +20,7 @@ import Badge from "@/components/ui/badge/Badge";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { useEnumLabels, useLocale } from "@/hooks";
 import { formatAppointmentServiceLine } from "../utils/formatAppointmentServiceLine";
+import { canEditAppointment } from "../utils/canEditAppointment";
 import { ApiError, apiEvents } from "@/lib/api";
 import { EyeIcon, PencilIcon, TrashBinIcon, PlusIcon } from "@/icons";
 
@@ -321,10 +322,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialTab = "weekly
           </Badge>
           <button
             onClick={() => handleOpenStatus(appt)}
-            className="text-xs text-brand-500 hover:underline cursor-pointer"
+            className="text-xs text-brand-500 hover:underline cursor-pointer dark:text-brand-400"
             title={t("appointments.changeStatus", "Change status")}
           >
-            <PencilIcon className="w-5 h-5 fill-current text-brand-600 hover:text-brand-700 dark:hover:text-brand-300" />
+            <PencilIcon className="w-5 h-5 fill-current text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300" />
           </button>
         </div>
       ),
@@ -336,23 +337,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialTab = "weekly
         <div className="flex items-center justify-start gap-1.5">
           <button
             onClick={() => handleOpenDetail(appt)}
-            className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+            className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-brand-400 dark:hover:bg-gray-800 rounded-lg transition-colors"
             title={t("common.view", "View Details")}
             aria-label={t("common.view", "View Details")}
           >
             <EyeIcon className="w-5 h-5 fill-current" />
           </button>
 
-          <RoleGate permission="appointment:edit">
-            <button
-              onClick={() => handleOpenEdit(appt)}
-              className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
-              title={t("common.edit", "Edit Appointment")}
-              aria-label={t("common.edit", "Edit Appointment")}
-            >
-              <PencilIcon className="w-5 h-5 fill-current" />
-            </button>
-          </RoleGate>
+          {canEditAppointment(appt) && (
+            <RoleGate permission="appointment:edit">
+              <button
+                onClick={() => handleOpenEdit(appt)}
+                className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-brand-400 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                title={t("common.edit", "Edit Appointment")}
+                aria-label={t("common.edit", "Edit Appointment")}
+              >
+                <PencilIcon className="w-5 h-5 fill-current" />
+              </button>
+            </RoleGate>
+          )}
 
           <RoleGate permission="appointment:delete">
             <button

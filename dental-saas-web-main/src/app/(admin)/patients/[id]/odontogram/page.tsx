@@ -87,7 +87,7 @@ export default function PatientOdontogramPage({
         <div className="flex items-center gap-3">
           <button
             onClick={goBack}
-            className="rounded-xl border border-gray-200 bg-white p-2 text-gray-600 shadow-xs transition-colors hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:hover:bg-gray-800"
+            className="rounded-xl border border-gray-200 bg-white p-2 text-gray-600 shadow-xs transition-colors hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800"
             title={t("common.back", "Back")}
           >
             <ChevronLeftIcon className="h-5 w-5 fill-current rtl:rotate-180" />
@@ -131,6 +131,7 @@ export default function PatientOdontogramPage({
           toothNotes={toothNotesQuery.data ?? []}
           onRefresh={refreshOdontogramPanel}
           chartMaxWidthPx={360}
+          patientAge={patient ? (patient.age ?? null) : undefined}
         />
       )}
     </div>

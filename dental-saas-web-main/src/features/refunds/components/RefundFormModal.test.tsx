@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Invoice } from "@/types";
+import { pickComboboxOption } from "@/test/pickComboboxOption";
 import { RefundFormModal } from "./RefundFormModal";
 
 const createRefund = vi.fn();
@@ -14,7 +15,9 @@ vi.mock("@/components/ui/modal", () => ({
 
 vi.mock("@/components/common/ToothSpinner", () => ({ default: () => null }));
 
-vi.mock("@/features/treasury/hooks/useCashOutCheck", () => ({ useCashOutCheck: () => () => true }));
+vi.mock("@/features/treasury/hooks/useCashOutCheck", () => ({
+  useCashOutCheck: () => ({ check: async () => true, dialog: null }),
+}));
 
 vi.mock("@/hooks", () => ({
   useLocale: () => ({
@@ -77,7 +80,7 @@ describe("RefundFormModal", () => {
     await user.clear(amount);
     await user.type(amount, "25");
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Reason" }), "other");
+    await pickComboboxOption(user, "Reason", "other");
     const note = screen.getByRole("textbox", { name: "Please specify" });
     expect(note).toBeInTheDocument();
     expect(confirm).toBeDisabled();
@@ -85,7 +88,7 @@ describe("RefundFormModal", () => {
     await user.type(note, "Typed at reception");
     expect(confirm).toBeEnabled();
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Reason" }), "duplicate_payment");
+    await pickComboboxOption(user, "Reason", "duplicate_payment");
     expect(screen.queryByRole("textbox", { name: "Please specify" })).not.toBeInTheDocument();
   });
 
@@ -99,7 +102,7 @@ describe("RefundFormModal", () => {
     const amount = screen.getByRole("spinbutton", { name: "Refund amount" });
     await user.clear(amount);
     await user.type(amount, "25");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Reason" }), "duplicate_payment");
+    await pickComboboxOption(user, "Reason", "duplicate_payment");
     await user.click(screen.getByRole("button", { name: "Confirm partial refund" }));
 
     expect(createRefund).toHaveBeenCalledWith(invoice.id, expect.objectContaining({
@@ -123,7 +126,7 @@ describe("RefundFormModal", () => {
     expect(screen.queryByLabelText("Original payment (optional)")).not.toBeInTheDocument();
     expect(screen.getAllByText("$80").length).toBeGreaterThan(0);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Reason" }), "incorrect_payment");
+    await pickComboboxOption(user, "Reason", "incorrect_payment");
     await user.click(screen.getByRole("button", { name: "Confirm full refund" }));
 
     expect(createRefund).toHaveBeenCalledWith(invoice.id, expect.objectContaining({
@@ -165,16 +168,17 @@ describe("RefundFormModal", () => {
       <RefundFormModal isOpen onClose={() => undefined} invoice={split} onSuccess={() => undefined} mode="partial" />
     );
 
+    const method = screen.getByRole("combobox", { name: "Refund method" });
+    await user.click(method);
     expect(screen.getByRole("option", { name: "cash — up to 30.00" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "card — up to 80.00" })).toBeInTheDocument();
-    const method = screen.getByRole("combobox", { name: "Refund method" });
-    expect(method).toHaveValue("card");
+    expect(method).toHaveTextContent("card — up to 80.00");
 
     const amount = screen.getByRole("spinbutton", { name: "Refund amount" });
     expect(amount).toHaveAttribute("max", "80");
     expect(screen.getByText("Up to 80.00 by this method.")).toBeInTheDocument();
 
-    await user.selectOptions(method, "cash");
+    await user.click(screen.getByRole("option", { name: "cash — up to 30.00" }));
     expect(amount).toHaveAttribute("max", "30");
     expect(screen.getByText("Up to 30.00 by this method.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm full refund" })).not.toBeInTheDocument();

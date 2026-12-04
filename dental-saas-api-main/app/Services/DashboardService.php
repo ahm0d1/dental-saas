@@ -547,6 +547,7 @@ class DashboardService
         if ($canFinancials) {
             $invoiceRows = Invoice::query()
                 ->with(['patient', 'creator'])
+                ->withBalanceSums()
                 ->newestFirst()
                 ->limit(50)
                 ->get();
@@ -567,7 +568,7 @@ class DashboardService
 
         if ($canInventoryAlerts) {
             $lowStockItems = InventoryItemResource::collection(
-                InventoryItem::query()->where('is_active', true)->lowStock()->latest()->limit(50)->get()
+                InventoryItem::query()->where('is_active', true)->lowStock()->latest()->orderByDesc('id')->limit(50)->get()
             )->resolve();
             $expiryAlertItems = InventoryItemResource::collection(
                 InventoryItem::query()
@@ -575,6 +576,7 @@ class DashboardService
                     ->where('current_quantity', '>', 0)
                     ->expiryAlert()
                     ->orderBy('expiry_date')
+                    ->orderBy('id')
                     ->limit(50)
                     ->get()
             )->resolve();

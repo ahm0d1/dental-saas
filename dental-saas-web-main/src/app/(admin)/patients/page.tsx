@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DataTable, Column } from "@/components/common/DataTable";
+import { DataTable, Column, type SortDirection } from "@/components/common/DataTable";
 import { PersonCell } from "@/components/common/PersonCell";
 import { TableSearch, TableToolbar } from "@/components/common/TableToolbar";
 import { TableIconButton } from "@/components/common/TableIconButton";
@@ -17,20 +17,28 @@ import { PaginationMeta, Patient } from "@/types";
 import { patientsApi } from "@/features/patients/api/patientsApi";
 import { PatientDeleteModal } from "@/features/patients/components/PatientDeleteModal";
 import { PatientImportDialog } from "@/features/patients/components/PatientImportDialog";
-import { patientBirthLabel } from "@/features/patients/utils/patientBirthLabel";
-import { EyeIcon, PencilIcon, TrashBinIcon, PlusIcon, SearchIcon, DocsIcon } from "@/icons";
+import { EyeIcon, PencilIcon, TrashBinIcon, PlusIcon, SearchIcon } from "@/icons";
 
 function PatientsPageContent() {
-  const { t, formatDate } = useLocale();
+  const { t } = useLocale();
   const { getLabel } = useEnumLabels();
   const { canDeletePatient } = usePermissions();
   const router = useRouter();
 
-  const { filters, setFilter } = useTableFilters({
+  const { filters, setFilter, setFilters } = useTableFilters({
     search: "",
+    sort: "",
+    direction: "",
     page: 1,
     per_page: 15,
   });
+  const sortDirection: SortDirection = filters.direction === "desc" ? "desc" : "asc";
+
+  // First click sorts ascending, the next click on the same column flips the direction.
+  const handleSort = (sortKey: string) => {
+    const direction = filters.sort === sortKey && sortDirection === "asc" ? "desc" : "asc";
+    setFilters({ sort: sortKey, direction });
+  };
 
   const [patients, setPatients] = useState<Patient[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
@@ -67,6 +75,8 @@ function PatientsPageContent() {
         page: filters.page,
         per_page: filters.per_page,
         search: filters.search || undefined,
+        sort: filters.sort || undefined,
+        direction: filters.sort ? sortDirection : undefined,
       });
       setPatients(result.items);
       setMeta(result.meta);
@@ -80,7 +90,7 @@ function PatientsPageContent() {
     } finally {
       setIsLoading(false);
     }
-  }, [filters.page, filters.per_page, filters.search]);
+  }, [filters.page, filters.per_page, filters.search, filters.sort, sortDirection]);
 
   useEffect(() => {
     fetchPatients();
@@ -100,6 +110,8 @@ function PatientsPageContent() {
   const columns: Column<Patient>[] = [
     {
       header: t("patients.fullName", "Full Name"),
+      sortable: true,
+      sortKey: "name",
       cell: (patient) => (
         <PersonCell
           name={patient.full_name}
@@ -117,14 +129,17 @@ function PatientsPageContent() {
       ),
     },
     {
-      header: t("patients.dob", "Date of Birth"),
-      cell: (patient) => (
-        <span className="text-gray-600 dark:text-gray-400">
-          {patientBirthLabel(patient, formatDate, (years) =>
-            t("patients.ageYearsValue", "{years} years").replace("{years}", String(years)),
-          )}
-        </span>
-      ),
+      header: t("patients.age", "Age"),
+      sortable: true,
+      sortKey: "age",
+      cell: (patient) => {
+        const years = patient.age ?? patient.age_years;
+        return (
+          <span className="text-gray-600 dark:text-gray-400">
+            {years == null ? "—" : t("patients.ageYearsValue", "{years} years").replace("{years}", String(years))}
+          </span>
+        );
+      },
     },
     {
       header: t("patients.gender", "Gender"),
@@ -233,6 +248,9 @@ function PatientsPageContent() {
           data={patients}
           meta={meta}
           isLoading={isLoading}
+          sortColumn={filters.sort || null}
+          sortDirection={sortDirection}
+          onSort={handleSort}
           toolbar={
             <TableToolbar>
               <TableSearch

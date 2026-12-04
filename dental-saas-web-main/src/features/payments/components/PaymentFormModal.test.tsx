@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Invoice } from "@/types";
 import { PaymentFormModal } from "./PaymentFormModal";
 
@@ -29,9 +30,10 @@ vi.mock("@/hooks", () => ({
 
 const invoice = { id: "inv-12345678", remaining_amount: 100 } as Invoice;
 
-function methodValues(): string[] {
-  const select = screen.getByRole("combobox", { name: "Payment Method" });
-  return Array.from(select.querySelectorAll("option"), (option) => option.value);
+async function methodValues(): Promise<Array<string | null>> {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "Payment Method" }));
+  return screen.getAllByRole("option").map((option) => option.getAttribute("data-value"));
 }
 
 describe("PaymentFormModal payment methods", () => {
@@ -39,14 +41,14 @@ describe("PaymentFormModal payment methods", () => {
     cleanup();
   });
 
-  it("does not offer other when recording a new payment", () => {
+  it("does not offer other when recording a new payment", async () => {
     render(<PaymentFormModal isOpen onClose={() => undefined} onSuccess={() => undefined} invoice={invoice} />);
 
-    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveValue("cash");
-    expect(methodValues()).toEqual(["cash", "card", "instapay", "wallet", "transfer"]);
+    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveTextContent("cash");
+    expect(await methodValues()).toEqual(["cash", "card", "instapay", "wallet", "transfer"]);
   });
 
-  it("keeps other available when the payment being edited is already other", () => {
+  it("keeps other available when the payment being edited is already other", async () => {
     render(
       <PaymentFormModal
         isOpen
@@ -57,11 +59,11 @@ describe("PaymentFormModal payment methods", () => {
       />,
     );
 
-    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveValue("other");
-    expect(methodValues()).toEqual(["cash", "card", "instapay", "wallet", "transfer", "other"]);
+    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveTextContent("other");
+    expect(await methodValues()).toEqual(["cash", "card", "instapay", "wallet", "transfer", "other"]);
   });
 
-  it("does not offer other when editing a payment that uses another method", () => {
+  it("does not offer other when editing a payment that uses another method", async () => {
     render(
       <PaymentFormModal
         isOpen
@@ -72,8 +74,8 @@ describe("PaymentFormModal payment methods", () => {
       />,
     );
 
-    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveValue("card");
-    expect(methodValues()).not.toContain("other");
+    expect(screen.getByRole("combobox", { name: "Payment Method" })).toHaveTextContent("card");
+    expect(await methodValues()).not.toContain("other");
   });
 });
 

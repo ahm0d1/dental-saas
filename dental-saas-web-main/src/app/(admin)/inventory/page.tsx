@@ -20,6 +20,7 @@ import {
 } from "@/features/inventory/utils/inventoryFilterRules";
 import { PencilIcon, TrashBinIcon, PlusIcon, AlertIcon, TimeIcon } from "@/icons";
 import { ApiError } from "@/lib/api";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type InventoryFilters = {
   status: InventoryListStatus;
@@ -31,6 +32,7 @@ type InventoryFilters = {
 
 function InventoryPageContent() {
   const { t, formatNumber, formatCurrency } = useLocale();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { toast } = useToast();
   const { canManageInventory, canTransactInventory, canRestoreInventory } = usePermissions();
 
@@ -146,7 +148,11 @@ function InventoryPageContent() {
   };
 
   const handleDeactivate = async (item: InventoryItem) => {
-    if (!confirm(t("inventory.deactivateConfirmItem", `Deactivate "${item.name}"?`).replace("{name}", item.name))) return;
+    const ok = await confirm({
+      title: t("inventory.deactivateConfirmItem", `Deactivate "${item.name}"?`).replace("{name}", item.name),
+      confirmLabel: t("common.deactivate", "Deactivate"),
+    });
+    if (!ok) return;
 
     try {
       await inventoryApi.deactivateInventoryItem(item.id);
@@ -287,7 +293,7 @@ function InventoryPageContent() {
 
           <button
             onClick={() => handleOpenHistory(item)}
-            className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+            className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-brand-400 dark:hover:bg-gray-800 rounded-lg transition-colors"
             title={t("inventory.viewHistory", "View Stock Movements")}
             aria-label={t("inventory.viewHistory", "View Stock Movements")}
           >
@@ -298,7 +304,7 @@ function InventoryPageContent() {
             <>
               <button
                 onClick={() => handleOpenEdit(item)}
-                className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                className="p-2 text-gray-600 hover:text-brand-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-brand-400 dark:hover:bg-gray-800 rounded-lg transition-colors"
                 title={t("common.edit", "Edit Item")}
                 aria-label={t("common.edit", "Edit Item")}
               >
@@ -338,6 +344,7 @@ function InventoryPageContent() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">

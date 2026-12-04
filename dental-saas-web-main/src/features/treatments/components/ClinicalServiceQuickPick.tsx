@@ -54,26 +54,8 @@ function ActualPriceInput({
   ariaLabel: string;
   onValue: (next: string) => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const onValueRef = useRef(onValue);
-  onValueRef.current = onValue;
-
-  useEffect(() => {
-    const node = inputRef.current;
-    if (!node) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const delta = event.deltaY < 0 ? ACTUAL_PRICE_STEP : -ACTUAL_PRICE_STEP;
-      const next = Math.max(0, parseWholeUnitAmount(node.value) + delta);
-      onValueRef.current(String(next));
-    };
-    node.addEventListener("wheel", onWheel, { passive: false });
-    return () => node.removeEventListener("wheel", onWheel);
-  }, []);
-
   return (
     <input
-      ref={inputRef}
       {...wholeUnitMoneyInputProps}
       dir="ltr"
       step={ACTUAL_PRICE_STEP}
@@ -173,7 +155,7 @@ export const ClinicalServiceQuickPick: React.FC<ClinicalServiceQuickPickProps> =
         "This tooth already has an active {service} treatment. Add another anyway?"
       ).replace("{service}", label);
     }
-    const list = teeth.map((number) => formatChartToothLabel(number, locale)).join(", ");
+    const list = teeth.map((number) => formatChartToothLabel(number)).join(", ");
     return t(
       "odontogram.duplicateTreatmentWarningMany",
       "These teeth already have an active {service} treatment: {teeth}. Add another anyway?"
@@ -519,7 +501,7 @@ export const ClinicalServiceQuickPick: React.FC<ClinicalServiceQuickPickProps> =
                           {t("odontogram.perToothNotes", "Note for each tooth (optional)")}
                         </p>
                         {toothNumbers.map((number) => {
-                          const toothLabel = formatChartToothLabel(number, locale);
+                          const toothLabel = formatChartToothLabel(number);
                           return (
                             <div key={number} className="flex items-start gap-2">
                               <span

@@ -29,8 +29,8 @@ describe("waitlist display labels", () => {
   });
 
   it("shows the window or any time", () => {
-    expect(waitlistTimeLabel(entry, t)).toBe("10:00–15:00");
-    expect(waitlistTimeLabel({ ...entry, time_from: null, time_to: null }, t)).toBe("Any time");
+    expect(waitlistTimeLabel(entry, "en", t)).toBe("10:00 AM–03:00 PM");
+    expect(waitlistTimeLabel({ ...entry, time_from: null, time_to: null }, "en", t)).toBe("Any time");
   });
 });
 

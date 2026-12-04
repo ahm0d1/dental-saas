@@ -12,7 +12,8 @@ class BroadcastServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Broadcast::routes(['middleware' => ['auth:sanctum']]);
+        // tenant: a deactivated user, a revoked membership or a platform admin token never reaches the channel checks.
+        Broadcast::routes(['middleware' => ['auth:sanctum', 'tenant']]);
 
         require base_path('routes/channels.php');
     }

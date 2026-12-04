@@ -12,6 +12,7 @@ import { auditLogsApi } from "../api/auditLogsApi";
 import { AuditLogDetailModal } from "./AuditLogDetailModal";
 import { auditActionFallbackLabel, auditActionTranslationKey } from "../utils/auditActionLabel";
 import { EyeIcon } from "@/icons";
+import { SelectMenu } from "@/components/form/SelectMenu";
 
 /**
  * Audited record types. The API returns the short name for display and filters on the stored
@@ -194,40 +195,43 @@ export const AuditLogsTab: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
           {/* Action Filter */}
           <div className="flex flex-wrap items-center gap-2">
-            <label className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
+            <label htmlFor="audit-action-filter" className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
               {t("reports.actionsFilter", "Action")}:
             </label>
-            <select
+            <SelectMenu
+              id="audit-action-filter"
               value={filters.action}
-              onChange={(e) => setFilter("action", e.target.value)}
-              className="h-9 px-3 text-xs rounded-lg border border-gray-200 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-hidden"
-            >
-              <option value="">{t("reports.allActions", "All Actions")}</option>
-              <option value="created">{t("reports.created", "Created")}</option>
-              <option value="updated">{t("reports.updated", "Updated")}</option>
-              <option value="deleted">{t("reports.deleted", "Deleted")}</option>
-              <option value="restored">{t("reports.restored", "Restored")}</option>
-            </select>
+              onChange={(next) => setFilter("action", next)}
+              className="h-9 w-auto text-xs"
+              options={[
+                { value: "", label: t("reports.allActions", "All Actions") },
+                { value: "created", label: t("reports.created", "Created") },
+                { value: "updated", label: t("reports.updated", "Updated") },
+                { value: "deleted", label: t("reports.deleted", "Deleted") },
+                { value: "restored", label: t("reports.restored", "Restored") },
+              ]}
+            />
           </div>
 
           {/* Resource Filter */}
           <div className="flex flex-wrap items-center gap-2">
-            <label className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
+            <label htmlFor="audit-resource-filter" className="min-w-0 text-xs font-semibold text-gray-500 dark:text-gray-400">
               {t("reports.resourceFilter", "Resource")}:
             </label>
-            <select
+            <SelectMenu
+              id="audit-resource-filter"
               aria-label={t("reports.resourceFilter", "Resource")}
               value={filters.auditable_type}
-              onChange={(e) => setFilter("auditable_type", e.target.value)}
-              className="h-9 px-3 text-xs rounded-lg border border-gray-200 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-hidden"
-            >
-              <option value="">{t("reports.allResources", "All Resources")}</option>
-              {AUDIT_RESOURCES.map((resource) => (
-                <option key={resource.type} value={resourceFilterValue(resource.type)}>
-                  {t(`reports.resources.${resource.key}`, resource.fallback)}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => setFilter("auditable_type", next)}
+              className="h-9 w-auto text-xs"
+              options={[
+                { value: "", label: t("reports.allResources", "All Resources") },
+                ...AUDIT_RESOURCES.map((resource) => ({
+                  value: resourceFilterValue(resource.type),
+                  label: t(`reports.resources.${resource.key}`, resource.fallback),
+                })),
+              ]}
+            />
           </div>
 
           <DateFilter
