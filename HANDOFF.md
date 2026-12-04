@@ -1,5 +1,22 @@
 # Handoff — local-storage / no-AWS / self-hosted WAHA changes
 
+> **Current state (this repo now runs on the newest upstream code).**
+> The project is not a plain copy of the original release any more: `dental-saas-api-main/`
+> is upstream `asmaamohameed/dental-saas-api` @ `424b57e` and `dental-saas-web-main/` is
+> upstream `asmaamohameed/dental-saas-web` @ `a8496cd`, with our changes re-applied on top.
+> Our delta is now only **24 files in the API** and **4 files in the web**:
+>
+> - API: `.dockerignore`, `.env.example`, `Dockerfile.prod`, `docker-compose.yml` (adds WAHA),
+>   `docker-compose.prod.yml`, `docker/nginx/prod.conf`, `routes/api.php`, `config/filesystems.php`,
+>   `app/Support/MediaStorage.php`, `app/Http/Controllers/MediaController.php`,
+>   `app/Http/Controllers/Api/V1/ClinicBrandingController.php`, `app/Http/Resources/V1/{Prescription,XrayAttachment}Resource.php`,
+>   `app/Services/{Prescription,UserAvatar,XrayAttachment}Service.php`,
+>   `app/Services/Admin/{ClinicDeletion,ClinicExport}Service.php`, and the 6 tests that assert the storage behaviour.
+> - Web: `Dockerfile`, `.dockerignore`, `src/lib/csp.ts`, `src/proxy.ts`.
+>
+> Everything else (including `next.config.ts` with `output: "standalone"` and the `/api/public` rewrite)
+> now comes from upstream, so **do not port it again**. The server needs no S3 account and no AWS keys.
+
 How this project was changed away from the original release:
 
 - **No Amazon S3 / no AWS at all.** Every uploaded file lives on the server's own disk.
@@ -39,9 +56,9 @@ Copy these into your newer copy, then diff (see "Careful" below).
 
 | File | What it does |
 |---|---|
-| `Dockerfile` | Next.js **standalone** multi-stage image (`output: "standalone"`), build args `NEXT_PUBLIC_API_BASE_URL` and `API_PROXY_URL`, runs `node server.js` on `:3000`. |
-| `next.config.ts` | `output: "standalone"` + rewrite `/api/public/:path*` → `${API_PROXY_URL}/api/public/:path*` (default `http://127.0.0.1:8000`). No S3/AWS references anywhere in `src/`. |
-| `.env.production` | Public API base URL / app URL / broadcast driver. |
+| `Dockerfile` | Next.js **standalone** multi-stage image, build args `NEXT_PUBLIC_API_BASE_URL` and `API_PROXY_URL`, runs `node server.js` on `:3000`. (`output: "standalone"` itself is in upstream's `next.config.ts`.) |
+| `.dockerignore` | Keeps `node_modules`, `.next`, `.env*` out of the build context. |
+| `src/lib/csp.ts`, `src/proxy.ts` | CSP nonce / security headers adjusted so the self-hosted API origin is allowed. No S3/AWS references anywhere in `src/`. |
 
 ## CI / deploy
 
@@ -99,4 +116,5 @@ No `php artisan storage:link` needed: nginx serves `/storage/` straight from `st
 2. The three safest to replace wholesale if they have not been touched upstream: `app/Support/MediaStorage.php`, `app/Http/Controllers/MediaController.php`, the `media/{path}` route in `routes/api.php`.
 3. Database: **no migration changes**. `media` keys are stored as relative paths; old absolute S3 URLs still resolve because `MediaStorage::key()` strips the bucket/host.
 4. `docker/nginx/prod.conf` assumes the storage volume is mounted at `/var/www/html/storage` (see `docker-compose.prod.yml`).
-5. Not related to the port, but committed by accident: `dental-saas-api-main/storage/tmp-claude/` — safe to delete.
+5. Files that were junk in the old copy (`storage/tmp-claude/`) are gone: the tree now comes from a clean `git archive` of upstream.
+6. To redo this rebase later: clone the newest upstream, then `git diff <the-upstream-commit-our-copy-was-based-on> <our-copy> > ours.patch` and `git apply --3way ours.patch` inside the new clone. That is exactly how this update was produced (base was `66aa97c` for the API and `0ae5846` for the web).
