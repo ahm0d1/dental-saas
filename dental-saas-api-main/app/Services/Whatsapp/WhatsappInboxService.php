@@ -10,6 +10,7 @@ use App\Support\Phone\EgyptMobile;
 use App\Support\SchemaColumns;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Keeps the WhatsApp inbox (conversations + chat bubbles) in step with WAHA.
@@ -32,8 +33,15 @@ class WhatsappInboxService
             return;
         }
 
-        $chatId = (string) ($payload['from'] ?? '');
-        if ($chatId === '' || ! str_ends_with($chatId, '@c.us')) {
+        $fromMe = (bool) ($payload['fromMe'] ?? false);
+        $chatId = $this->chatIdOf($payload, $fromMe);
+        if ($chatId === null) {
+            Log::warning('WhatsApp message event without a 1:1 chat skipped', [
+                'session' => $sessionName,
+                'from' => $payload['from'] ?? null,
+                'to' => $payload['to'] ?? null,
+            ]);
+
             return;
         }
 
@@ -46,7 +54,6 @@ class WhatsappInboxService
             return;
         }
 
-        $fromMe = (bool) ($payload['fromMe'] ?? false);
         [$kind, $body] = $this->contentOf($payload);
         $phone = $this->phoneFromChatId($chatId);
         $name = $this->contactName($payload);
@@ -264,8 +271,35 @@ class WhatsappInboxService
 
     private function phoneFromChatId(string $chatId): ?string
     {
+        // A @lid id is WhatsApp's opaque linked-device id, not a phone number.
+        if (str_ends_with($chatId, '@lid')) {
+            return null;
+        }
+
         $digits = preg_replace('/\D+/', '', explode('@', $chatId)[0]);
 
         return EgyptMobile::tryNormalize(is_string($digits) ? $digits : null);
+    }
+
+    /**
+     * The 1:1 chat a message belongs to. WhatsApp now reports many contacts only by
+     * their @lid, so accepting @c.us alone drops real messages. Groups, channels and
+     * status updates are not conversations.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function chatIdOf(array $payload, bool $fromMe): ?string
+    {
+        $raw = $fromMe
+            ? ($payload['to'] ?? $payload['chatId'] ?? $payload['from'] ?? null)
+            : ($payload['from'] ?? $payload['chatId'] ?? null);
+
+        if (! is_string($raw) || ! str_contains($raw, '@')) {
+            return null;
+        }
+
+        $domain = strtolower(substr($raw, strpos($raw, '@') + 1));
+
+        return in_array($domain, ['g.us', 'broadcast', 'newsletter', 'status'], true) ? null : $raw;
     }
 }
