@@ -41,6 +41,7 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
       # Interim: the dashboard is reachable on the bare IP until DNS + TLS land.
       - "8080:8080"
     volumes:
@@ -48,8 +49,22 @@ services:
       - ./public:/var/www/html/public:ro
       # Clinic logos and staff avatars: the same volume the app writes to.
       - app_storage:/var/www/html/storage:ro
+      - certs:/etc/letsencrypt:ro
+      - acme:/var/www/certbot:ro
     depends_on:
       - app
+    networks:
+      - clinic
+
+  # Let's Encrypt. Certificate files land in the certs volume, the challenge files
+  # in acme; nginx reloads on the host cron after each renewal.
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    volumes:
+      - certs:/etc/letsencrypt
+      - acme:/var/www/certbot
+    entrypoint: sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
     networks:
       - clinic
 
@@ -117,6 +132,8 @@ volumes:
   pg_data:
   app_storage:
   waha_sessions:
+  certs:
+  acme:
 
 networks:
   clinic:
