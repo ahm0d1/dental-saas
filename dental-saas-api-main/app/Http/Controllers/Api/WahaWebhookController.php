@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\WhatsappAccount;
+use App\Models\WhatsappInboxMessage;
 use App\Models\WhatsappMessage;
 use App\Services\Whatsapp\WahaClient;
+use App\Services\Whatsapp\WhatsappInboxService;
 use App\Services\Whatsapp\WhatsappSessionTracker;
 use App\Support\Phone\EgyptMobile;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +16,10 @@ use Illuminate\Support\Facades\Log;
 
 class WahaWebhookController extends Controller
 {
-    public function __construct(private readonly WhatsappSessionTracker $sessions) {}
+    public function __construct(
+        private readonly WhatsappSessionTracker $sessions,
+        private readonly WhatsappInboxService $inbox,
+    ) {}
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -56,6 +61,12 @@ class WahaWebhookController extends Controller
             $this->acknowledge($request, (string) $account->tenant_id);
         }
 
+        if ($event === 'message') {
+            // The clinic inbox: incoming chat messages (and copies of our own sends).
+            $payload = $request->input('payload');
+            $this->inbox->recordIncoming($session, is_array($payload) ? $payload : []);
+        }
+
         Log::info('WAHA webhook accepted', ['event' => $event, 'session' => $session]);
 
         return response()->json(['received' => true]);
@@ -81,6 +92,8 @@ class WahaWebhookController extends Controller
             return;
         }
 
+        $this->acknowledgeInbox($tenantId, $wahaId, $next);
+
         $message = WhatsappMessage::query()
             ->where('tenant_id', $tenantId)
             ->where('waha_message_id', $wahaId)
@@ -103,6 +116,36 @@ class WahaWebhookController extends Controller
         if (array_key_exists($message->status, $rank) && $rank[$next] > $rank[$message->status]) {
             $message->status = $next;
             $message->save();
+        }
+    }
+
+    /**
+     * Moves a bubble in the clinic inbox thread forward the same way.
+     */
+    private function acknowledgeInbox(string $tenantId, string $wahaId, string $next): void
+    {
+        $bubble = WhatsappInboxMessage::query()
+            ->where('tenant_id', $tenantId)
+            ->where('waha_message_id', $wahaId)
+            ->first();
+        if ($bubble === null) {
+            return;
+        }
+
+        $rank = ['sent' => 1, 'delivered' => 2, 'read' => 3];
+        $current = (string) $bubble->status;
+        if ($next === 'failed') {
+            if ($current === 'sent') {
+                $bubble->status = 'failed';
+                $bubble->save();
+            }
+
+            return;
+        }
+
+        if (array_key_exists($current, $rank) && $rank[$next] > $rank[$current]) {
+            $bubble->status = $next;
+            $bubble->save();
         }
     }
 }

@@ -10,6 +10,12 @@ use Illuminate\Support\Facades\Log;
 
 class WahaClient
 {
+    /**
+     * What WAHA posts back to us: session state, delivery receipts and the
+     * incoming chat messages the clinic inbox shows.
+     */
+    public const WEBHOOK_EVENTS = ['session.status', 'message.ack', 'message'];
+
     public function configured(): bool
     {
         return $this->baseUrl() !== '' && $this->apiKey() !== '';
@@ -139,6 +145,63 @@ class WahaClient
         $this->request('post', '/api/sessions/'.rawurlencode($session).'/logout');
     }
 
+    /**
+     * Points this session's webhook at us with every event we handle, adding the
+     * incoming `message` event to a session created before the inbox existed.
+     * WAHA restarts the session; the linked number stays connected (no QR).
+     *
+     * @return array{status: string, phone_e164: ?string}
+     */
+    public function subscribeMessages(string $session): array
+    {
+        $path = '/api/sessions/'.rawurlencode($session);
+        $this->request('put', $path, [
+            'name' => $session,
+            'config' => ['webhooks' => [$this->webhook($this->webhookUrl())]],
+        ]);
+
+        try {
+            $existing = $this->findSession($session);
+        } catch (WahaException) {
+            $existing = null;
+        }
+
+        if ($existing === null || in_array($existing['status'], ['stopped', 'failed', 'unknown'], true)) {
+            try {
+                $this->request('post', $path.'/start');
+            } catch (WahaException) {
+                // Already starting: the status webhook reports the outcome.
+            }
+
+            return ['status' => 'starting', 'phone_e164' => $existing['phone_e164'] ?? null];
+        }
+
+        return $existing;
+    }
+
+    /**
+     * True/false when WAHA reports this session's webhook events, null when it cannot be read.
+     */
+    public function hasMessageEvent(string $session): ?bool
+    {
+        try {
+            $response = $this->send('get', '/api/sessions/'.rawurlencode($session), null, []);
+        } catch (WahaException) {
+            return null;
+        }
+
+        if ($response->failed()) {
+            return null;
+        }
+
+        $events = $response->json('config.webhooks.0.events') ?? $response->json('config.webhooks.events');
+        if (! is_array($events)) {
+            return null;
+        }
+
+        return in_array('message', $events, true);
+    }
+
     public function qrImage(string $session): string
     {
         $response = $this->send('get', '/api/'.rawurlencode($session).'/auth/qr', null, [
@@ -177,7 +240,7 @@ class WahaClient
     {
         $webhook = [
             'url' => $webhookUrl,
-            'events' => ['session.status', 'message.ack'],
+            'events' => self::WEBHOOK_EVENTS,
         ];
         $secret = (string) config('services.waha.webhook_secret');
         if ($secret !== '') {

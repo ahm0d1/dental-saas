@@ -28,6 +28,7 @@ const PAGE_TITLES: [RegExp, PageTitleEntry][] = [
   [/^\/lab-works$/, { key: "nav.labWorks", fallback: "Lab works" }],
   [/^\/medicines$/, { key: "nav.medicines", fallback: "Medicines" }],
   [/^\/staff$/, { key: "nav.staff", fallback: "Staff" }],
+  [/^\/whatsapp\/inbox$/, { key: "nav.whatsappInbox", fallback: "WhatsApp inbox" }],
   [/^\/whatsapp$/, { key: "nav.whatsapp", fallback: "WhatsApp" }],
   [/^\/invoices\/[^/]+$/, { key: "invoices.detailTitle", fallback: "Invoice Details" }],
   [/^\/invoices$/, { key: "nav.invoices", fallback: "Invoices" }],

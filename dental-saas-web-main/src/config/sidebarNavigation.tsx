@@ -16,6 +16,7 @@ import {
   TaskIcon,
   StethoscopeIcon,
   TimeIcon,
+  ChatIcon,
 } from "@/icons/index";
 
 export type SidebarNavItem = {
@@ -29,6 +30,8 @@ export type SidebarNavItem = {
   permissions?: PermissionAction[];
   /** Hidden when the platform admin turned this module off for the clinic. */
   module?: ClinicModule;
+  /** Only this exact path highlights the item (so /whatsapp/inbox does not light up /whatsapp). */
+  exact?: boolean;
 };
 
 export type SidebarNavCategory = {
@@ -119,12 +122,21 @@ export const sidebarNavCategories: SidebarNavCategory[] = [
         permissions: ["staff:view"],
       },
       {
+        icon: <ChatIcon />,
+        name: "WhatsApp inbox",
+        translationKey: "nav.whatsappInbox",
+        path: "/whatsapp/inbox",
+        allowedRoles: ["owner"],
+        module: "whatsapp",
+      },
+      {
         icon: <DocsIcon />,
         name: "WhatsApp",
         translationKey: "nav.whatsapp",
         path: "/whatsapp",
         allowedRoles: ["owner"],
         module: "whatsapp",
+        exact: true,
       },
     ],
   },

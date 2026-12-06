@@ -86,9 +86,10 @@ const AppSidebar: React.FC = () => {
   const placed = useRef<{ path: string; y: number; x: number; w: number; h: number } | null>(null);
 
   const isActive = useCallback(
-    (path: string, activePaths: string[] = []) => {
+    (path: string, activePaths: string[] = [], exact = false) => {
       if (pressedPath) return path === pressedPath;
       if (path === "/") return pathname === "/";
+      if (exact) return pathname === path;
       return [path, ...activePaths].some((p) => pathname === p || pathname.startsWith(`${p}/`));
     },
     [pathname, pressedPath]
@@ -130,7 +131,7 @@ const AppSidebar: React.FC = () => {
   }, []);
 
   const renderNavLink = (nav: SidebarNavItem, options?: { emphasize?: boolean }) => {
-    const active = isActive(nav.path, nav.activePaths);
+    const active = isActive(nav.path, nav.activePaths, nav.exact);
     const emphasize = options?.emphasize ?? false;
 
     return (

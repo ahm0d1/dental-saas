@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\ClinicBookingSettingsController;
 use App\Http\Controllers\Api\V1\ClinicBrandingController;
 use App\Http\Controllers\Api\V1\ClinicRolePermissionController;
 use App\Http\Controllers\Api\V1\ClinicWhatsappController;
+use App\Http\Controllers\Api\V1\WhatsappInboxController;
 use App\Http\Controllers\Api\V1\ClinicWorkingHoursController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ExpenseController;
@@ -298,6 +299,19 @@ Route::prefix('v1')->group(function () {
                 Route::post('clinic/whatsapp/refresh', [ClinicWhatsappController::class, 'refresh'])->middleware('throttle:20,1');
                 Route::get('clinic/whatsapp/qr', [ClinicWhatsappController::class, 'qr'])->middleware('throttle:20,1');
                 Route::post('clinic/whatsapp/logout', [ClinicWhatsappController::class, 'logout'])->middleware('throttle:10,1');
+
+                // WhatsApp inbox (chat list, thread, replies, labels, tags).
+                Route::get('clinic/whatsapp/inbox', [WhatsappInboxController::class, 'index']);
+                Route::get('clinic/whatsapp/inbox/meta', [WhatsappInboxController::class, 'meta']);
+                Route::post('clinic/whatsapp/inbox/subscribe', [WhatsappInboxController::class, 'subscribe'])->middleware('throttle:6,1');
+                Route::post('clinic/whatsapp/inbox/tags', [WhatsappInboxController::class, 'storeTag']);
+                Route::delete('clinic/whatsapp/inbox/tags/{tag}', [WhatsappInboxController::class, 'destroyTag'])->whereUuid('tag');
+                Route::post('clinic/whatsapp/inbox/quick-replies', [WhatsappInboxController::class, 'storeQuickReply']);
+                Route::delete('clinic/whatsapp/inbox/quick-replies/{quickReply}', [WhatsappInboxController::class, 'destroyQuickReply'])->whereUuid('quickReply');
+                Route::get('clinic/whatsapp/inbox/{conversation}/messages', [WhatsappInboxController::class, 'messages'])->whereUuid('conversation');
+                Route::post('clinic/whatsapp/inbox/{conversation}/messages', [WhatsappInboxController::class, 'send'])->whereUuid('conversation')->middleware('throttle:60,1');
+                Route::post('clinic/whatsapp/inbox/{conversation}/read', [WhatsappInboxController::class, 'markRead'])->whereUuid('conversation');
+                Route::patch('clinic/whatsapp/inbox/{conversation}', [WhatsappInboxController::class, 'update'])->whereUuid('conversation');
             });
             Route::middleware(EnsureClinicModule::using(ClinicModule::ONLINE_BOOKING))->group(function () {
                 Route::get('clinic/booking-settings', [ClinicBookingSettingsController::class, 'show']);
