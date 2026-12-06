@@ -7,6 +7,7 @@ import ToothSpinner from "@/components/common/ToothSpinner";
 import { ErrorState } from "@/components/common/ErrorState";
 import { useAuth, useCan, useEnumLabels, useLocale, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
+import { randomUuid } from "@/lib/uuid";
 import { Invoice, InvoiceStatus, NEW_ENTRY_PAYMENT_METHODS, PaymentMethod, RefundType } from "@/types";
 import { invoicesApi } from "../api/invoicesApi";
 import { paymentsApi } from "@/features/payments/api/paymentsApi";
@@ -56,7 +57,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(randomUuid());
   const loadInvoice = useCallback(async (id: string, options?: { silent?: boolean }) => {
     if (!options?.silent) {
       setIsLoading(true);
@@ -86,7 +87,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
 
   useEffect(() => {
     if (isOpen && invoiceId) {
-      idempotencyKey.current = crypto.randomUUID();
+      idempotencyKey.current = randomUuid();
       void loadInvoice(invoiceId);
     } else {
       setInvoice(null);
@@ -136,7 +137,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
         method: paymentMethod,
         notes: paymentNotes || null,
       }, idempotencyKey.current);
-      idempotencyKey.current = crypto.randomUUID();
+      idempotencyKey.current = randomUuid();
       toast.success(t("payments.createSuccess", "Payment recorded successfully"));
       await loadInvoice(invoice.id, { silent: true });
       onChanged?.();
@@ -149,7 +150,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
         await loadInvoice(invoice.id, { silent: true });
         onChanged?.();
       } else if (err instanceof ApiError && err.errors?.idempotency_key) {
-        idempotencyKey.current = crypto.randomUUID();
+        idempotencyKey.current = randomUuid();
       }
     } finally {
       setIsSubmittingPayment(false);

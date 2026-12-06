@@ -8,6 +8,7 @@ import ToothSpinner from "@/components/common/ToothSpinner";
 import { useEnumLabels, useLocale, useToast } from "@/hooks";
 import { useCashOutCheck } from "@/features/treasury/hooks/useCashOutCheck";
 import { ApiError } from "@/lib/api";
+import { randomUuid } from "@/lib/uuid";
 import { Invoice, PaymentMethod, RefundReasonCode, RefundType } from "@/types";
 import { refundsApi } from "../api/refundsApi";
 import { invoiceOutstanding, invoicePaidAmount, refundableByMethod, REFUND_REASON_CODES, REFUND_REASON_NOTE_MAX } from "../constants/refundReasons";
@@ -59,7 +60,7 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(randomUuid());
 
   const netPaid = invoice ? invoicePaidAmount(invoice) : 0;
   const outstanding = invoice ? invoiceOutstanding(invoice) : 0;
@@ -97,7 +98,7 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    idempotencyKey.current = crypto.randomUUID();
+    idempotencyKey.current = randomUuid();
     setGeneralError(null);
     setFieldErrors({});
   }, [isOpen]);
@@ -142,7 +143,7 @@ export const RefundFormModal: React.FC<RefundFormModalProps> = ({
         if (err.status === 409) {
           onSuccess();
         } else if (err.errors?.idempotency_key) {
-          idempotencyKey.current = crypto.randomUUID();
+          idempotencyKey.current = randomUuid();
         }
       } else {
         setGeneralError(t("refunds.createError", "Failed to record the refund."));

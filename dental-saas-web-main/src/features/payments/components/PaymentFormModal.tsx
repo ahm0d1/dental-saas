@@ -7,6 +7,7 @@ import { FormErrorAlert } from "@/components/common/FormErrorAlert";
 import ToothSpinner from "@/components/common/ToothSpinner";
 import { useCan, useEnumLabels, useLocale, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
+import { randomUuid } from "@/lib/uuid";
 import { Invoice, InvoiceListItem, Payment, PaymentMethod, entryPaymentMethods } from "@/types";
 import { CreatePaymentPayload, paymentsApi } from "../api/paymentsApi";
 import { MoneyAmountInput } from "./MoneyAmountInput";
@@ -51,7 +52,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(randomUuid());
 
   useEffect(() => {
     if (!invoice) return;
@@ -68,7 +69,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    idempotencyKey.current = crypto.randomUUID();
+    idempotencyKey.current = randomUuid();
     setGeneralError(null);
     setFieldErrors({});
   }, [isOpen]);
@@ -147,7 +148,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
         if (err.status === 409) {
           onSuccess();
         } else if (err.errors?.idempotency_key) {
-          idempotencyKey.current = crypto.randomUUID();
+          idempotencyKey.current = randomUuid();
         }
       } else {
         setGeneralError(t("common.unexpectedError", "An unexpected error occurred. Please try again."));

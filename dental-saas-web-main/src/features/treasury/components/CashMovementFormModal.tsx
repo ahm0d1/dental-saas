@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/modal";
 import ToothSpinner from "@/components/common/ToothSpinner";
 import { useCan, useLocale } from "@/hooks";
 import { ApiError } from "@/lib/api";
+import { randomUuid } from "@/lib/uuid";
 import { formatPiasters, parseTreasuryAmount } from "../money";
 import { treasuryErrorMessage, treasuryFieldErrors } from "../formError";
 import {
@@ -46,11 +47,11 @@ export function CashMovementFormModal({ isOpen, onClose, onSubmit }: CashMovemen
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(randomUuid());
 
   useEffect(() => {
     if (!isOpen) return;
-    idempotencyKey.current = crypto.randomUUID();
+    idempotencyKey.current = randomUuid();
   }, [isOpen]);
 
   const notesRequired = NOTES_REQUIRED_MOVEMENT_TYPES.includes(type);
@@ -109,7 +110,7 @@ export function CashMovementFormModal({ isOpen, onClose, onSubmit }: CashMovemen
       setGeneralError(treasuryErrorMessage(err, t("treasury.saveError", "Could not save.")));
       setFieldErrors(treasuryFieldErrors(err));
       if (err instanceof ApiError && err.status !== 409 && err.errors?.idempotency_key) {
-        idempotencyKey.current = crypto.randomUUID();
+        idempotencyKey.current = randomUuid();
       }
     } finally {
       setIsSubmitting(false);

@@ -9,6 +9,7 @@ import { paymentsApi } from "@/features/payments/api/paymentsApi";
 import { snapMoneyAmount } from "@/features/payments/utils/moneyInput";
 import { useEnumLabels, useLocale, usePermissions, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
+import { randomUuid } from "@/lib/uuid";
 import { queryKeys } from "@/lib/query/queryKeys";
 import { NEW_ENTRY_PAYMENT_METHODS, type Appointment, type AppointmentStatus, type PaymentMethod } from "@/types";
 import { SelectMenu } from "@/components/form/SelectMenu";
@@ -55,7 +56,7 @@ export const AppointmentVisitPayment: React.FC<{
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(randomUuid());
 
   useEffect(() => {
     setAmount(remaining);
@@ -63,7 +64,7 @@ export const AppointmentVisitPayment: React.FC<{
 
   useEffect(() => {
     if (!billing?.invoice_id) return;
-    idempotencyKey.current = crypto.randomUUID();
+    idempotencyKey.current = randomUuid();
     setError(null);
   }, [billing?.invoice_id]);
 
@@ -90,7 +91,7 @@ export const AppointmentVisitPayment: React.FC<{
         method,
         notes: notes.trim() || null,
       }, idempotencyKey.current);
-      idempotencyKey.current = crypto.randomUUID();
+      idempotencyKey.current = randomUuid();
       await queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all });
       toast.success(t("payments.createSuccess", "Payment recorded successfully"));
       setNotes("");
@@ -100,7 +101,7 @@ export const AppointmentVisitPayment: React.FC<{
       if (err instanceof ApiError && err.status === 409) {
         onUpdated();
       } else if (err instanceof ApiError && err.errors?.idempotency_key) {
-        idempotencyKey.current = crypto.randomUUID();
+        idempotencyKey.current = randomUuid();
       }
     } finally {
       setBusy(false);

@@ -8,6 +8,7 @@ import ToothSpinner from "@/components/common/ToothSpinner";
 import { useEnumLabels, useLocale, useToast } from "@/hooks";
 import { useCashOutCheck } from "@/features/treasury/hooks/useCashOutCheck";
 import { ApiError } from "@/lib/api";
+import { randomUuid } from "@/lib/uuid";
 import { ExpenseCategory, NEW_ENTRY_PAYMENT_METHODS, PaymentMethod } from "@/types";
 import { expenseApi } from "../api/expenseApi";
 import { EXPENSE_CATEGORY_OPTIONS } from "../expenseCategories";
@@ -39,11 +40,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(randomUuid());
 
   useEffect(() => {
     if (!isOpen) return;
-    idempotencyKey.current = crypto.randomUUID();
+    idempotencyKey.current = randomUuid();
   }, [isOpen]);
 
   const handleReset = () => {
@@ -100,7 +101,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
         if (err.status === 409) {
           onSuccess();
         } else if (err.errors?.idempotency_key) {
-          idempotencyKey.current = crypto.randomUUID();
+          idempotencyKey.current = randomUuid();
         }
       } else {
         setGeneralError(

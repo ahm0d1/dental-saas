@@ -7,6 +7,7 @@ import { TableIconButton } from "@/components/common/TableIconButton";
 import { invoicesApi } from "../api/invoicesApi";
 import { useCan, useEnumLabels, useLocale, useToast } from "@/hooks";
 import { ApiError } from "@/lib/api";
+import { randomUuid } from "@/lib/uuid";
 import ToothSpinner from "@/components/common/ToothSpinner";
 import { InvoiceDetailModal } from "./InvoiceDetailModal";
 import { EyeIcon, PageIcon } from "@/icons";
@@ -38,7 +39,7 @@ export const PatientInvoicesTab: React.FC<PatientInvoicesTabProps> = ({ patientI
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(randomUuid());
 
   const fetchInvoiceData = useCallback(async (options?: { silent?: boolean }) => {
     if (!options?.silent) {
@@ -66,7 +67,7 @@ export const PatientInvoicesTab: React.FC<PatientInvoicesTabProps> = ({ patientI
 
   useEffect(() => {
     if (!paymentInvoice) return;
-    idempotencyKey.current = crypto.randomUUID();
+    idempotencyKey.current = randomUuid();
   }, [paymentInvoice]);
 
   const handleOpenPaymentModal = (invoice: InvoiceListItem) => {
@@ -110,7 +111,7 @@ export const PatientInvoicesTab: React.FC<PatientInvoicesTabProps> = ({ patientI
       if (err instanceof ApiError && err.status === 409) {
         void fetchInvoiceData({ silent: true });
       } else if (err instanceof ApiError && err.errors?.idempotency_key) {
-        idempotencyKey.current = crypto.randomUUID();
+        idempotencyKey.current = randomUuid();
       }
     } finally {
       setIsSubmittingPayment(false);
