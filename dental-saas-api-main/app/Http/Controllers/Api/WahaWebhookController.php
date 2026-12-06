@@ -61,8 +61,9 @@ class WahaWebhookController extends Controller
             $this->acknowledge($request, (string) $account->tenant_id);
         }
 
-        if ($event === 'message') {
-            // The clinic inbox: incoming chat messages (and copies of our own sends).
+        // `message` is incoming only; `message.any` also carries what staff send
+        // from the phone itself. Both feed the clinic inbox, deduplicated by message id.
+        if ($event === 'message' || $event === 'message.any') {
             $payload = $request->input('payload');
             $this->inbox->recordIncoming($session, is_array($payload) ? $payload : []);
         }

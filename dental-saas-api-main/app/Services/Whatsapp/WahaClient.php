@@ -11,10 +11,11 @@ use Illuminate\Support\Facades\Log;
 class WahaClient
 {
     /**
-     * What WAHA posts back to us: session state, delivery receipts and the
-     * incoming chat messages the clinic inbox shows.
+     * What WAHA posts back to us: session state, delivery receipts and the chat
+     * messages the clinic inbox shows. `message` only covers what the clinic
+     * receives; `message.any` also carries what staff send from the phone itself.
      */
-    public const WEBHOOK_EVENTS = ['session.status', 'message.ack', 'message'];
+    public const WEBHOOK_EVENTS = ['session.status', 'message.ack', 'message', 'message.any'];
 
     public function configured(): bool
     {
@@ -199,7 +200,8 @@ class WahaClient
             return null;
         }
 
-        return in_array('message', $events, true);
+        // `message.any` also covers messages sent from the phone, so treat it as complete.
+        return in_array('message.any', $events, true) || in_array('message', $events, true);
     }
 
     public function qrImage(string $session): string
